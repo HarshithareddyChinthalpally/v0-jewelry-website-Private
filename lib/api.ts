@@ -6,6 +6,7 @@
 
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import { API_BASE_URL, API_ENDPOINTS } from "./constants";
+import { logger } from "./logger";
 import type {
   User,
   Address,
@@ -38,6 +39,8 @@ import type {
 // AXIOS INSTANCE CONFIGURATION
 // ============================================================================
 
+logger.info("API", `Axios API client initialized with baseURL: ${API_BASE_URL}`);
+
 /**
  * Create axios instance with default configuration
  * Base URL is loaded from environment variables
@@ -57,9 +60,11 @@ const apiClient: AxiosInstance = axios.create({
 
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    logger.debug("API", `${config.method?.toUpperCase()} ${config.url}`);
     return config;
   },
   (error: AxiosError) => {
+    logger.error("API", "Request interceptor error", error);
     return Promise.reject(error);
   }
 );
@@ -75,9 +80,24 @@ apiClient.interceptors.request.use(
 let isRedirecting = false;
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    logger.api(
+      response.config.method?.toUpperCase() || "GET",
+      response.config.url || "",
+      response.status
+    );
+    return response;
+  },
   async (error: AxiosError) => {
-    if (error.response?.status === 401 && !isRedirecting) {
+    const method = error.config?.method?.toUpperCase() || "?";
+    const url = error.config?.url || "?";
+    const status = error.response?.status;
+    const detail = (error.response?.data as Record<string, string>)?.detail || error.message;
+
+    logger.error("API", `${method} ${url} -> ${status || "NETWORK_ERROR"}: ${detail}`);
+
+    if (status === 401 && !isRedirecting) {
+      logger.warn("API", "401 Unauthorized - redirecting to login");
       isRedirecting = true;
       if (typeof window !== "undefined") {
         window.location.href = "/login";
@@ -557,7 +577,7 @@ export const api = {
         const response = await apiClient.get(`${API_ENDPOINTS.products.list}?${params}`);
         return response.data?.data?.products || [];
       } catch (error) {
-        console.error("Failed to fetch products:", error);
+        logger.error("PRODUCTS", "Failed to fetch products", error);
         return [];
       }
     },
@@ -566,7 +586,7 @@ export const api = {
         const response = await apiClient.get(API_ENDPOINTS.products.detail(id));
         return response.data?.data?.product || null;
       } catch (error) {
-        console.error("Failed to fetch product:", error);
+        logger.error("PRODUCTS", "Failed to fetch product by ID", error);
         return null;
       }
     },
@@ -575,7 +595,7 @@ export const api = {
         const response = await apiClient.get(API_ENDPOINTS.products.featured);
         return response.data?.data?.products || [];
       } catch (error) {
-        console.error("Failed to fetch featured products:", error);
+        logger.error("PRODUCTS", "Failed to fetch featured products", error);
         return [];
       }
     },
@@ -588,7 +608,7 @@ export const api = {
         const response = await apiClient.get(`${API_ENDPOINTS.products.list}?${params}`);
         return response.data?.data?.products || [];
       } catch (error) {
-        console.error("Failed to fetch new products:", error);
+        logger.error("PRODUCTS", "Failed to fetch new products", error);
         return [];
       }
     },
@@ -599,7 +619,7 @@ export const api = {
         const response = await apiClient.get(API_ENDPOINTS.orders.list);
         return response.data?.data?.orders || response.data?.data || [];
       } catch (error) {
-        console.error("Failed to fetch orders:", error);
+        logger.error("ORDERS", "Failed to fetch orders", error);
         return [];
       }
     },
@@ -608,7 +628,7 @@ export const api = {
         const response = await apiClient.get(API_ENDPOINTS.orders.detail(id));
         return response.data?.data?.order || response.data?.data || null;
       } catch (error) {
-        console.error("Failed to fetch order:", error);
+        logger.error("ORDERS", "Failed to fetch order by ID", error);
         return null;
       }
     },
@@ -619,7 +639,7 @@ export const api = {
         const response = await apiClient.get(API_ENDPOINTS.users.wishlist);
         return response.data?.data?.items || response.data?.data || [];
       } catch (error) {
-        console.error("Failed to fetch wishlist:", error);
+        logger.error("WISHLIST", "Failed to fetch wishlist", error);
         return [];
       }
     },
@@ -630,7 +650,7 @@ export const api = {
         const response = await apiClient.get(API_ENDPOINTS.users.addresses);
         return response.data?.data?.addresses || response.data?.data || [];
       } catch (error) {
-        console.error("Failed to fetch addresses:", error);
+        logger.error("ADDRESSES", "Failed to fetch addresses", error);
         return [];
       }
     },
