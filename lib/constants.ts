@@ -36,18 +36,21 @@ export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://loca
 export const API_ENDPOINTS = {
   // Authentication endpoints
   auth: {
+    register: "/auth/register",
     login: "/auth/login",
     verifyOtp: "/auth/verify-otp",
     forgotPassword: "/auth/forgot-password",
     resetPassword: "/auth/reset-password",
+    changePassword: "/auth/change-password",
     logout: "/auth/logout",
-    refresh: "/auth/refresh",
+    me: "/auth/me",
   },
   // Product endpoints
   products: {
     list: "/products",
     detail: (id: string) => `/products/${id}`,
     search: "/products/search",
+    featured: "/products/featured",
     categories: "/products/categories",
   },
   // Cart endpoints
@@ -55,14 +58,22 @@ export const API_ENDPOINTS = {
     get: "/cart",
     add: "/cart/add",
     update: "/cart/update",
-    remove: "/cart/remove",
-    clear: "/cart/clear",
+    remove: (itemId: string) => `/cart/${itemId}`,
+    clear: "/cart",
   },
   // Order endpoints
   orders: {
     list: "/orders",
     detail: (id: string) => `/orders/${id}`,
     create: "/orders",
+    cancel: (id: string) => `/orders/${id}/cancel`,
+  },
+  // Payment endpoints
+  payments: {
+    createOrder: "/payments/create-order",
+    verify: "/payments/verify",
+    webhook: "/payments/webhook",
+    status: (orderId: string) => `/payments/orders/${orderId}/status`,
   },
   // User endpoints
   users: {
@@ -79,11 +90,13 @@ export const API_ENDPOINTS = {
   },
   // Admin endpoints
   admin: {
+    dashboard: "/admin/dashboard",
     products: {
       list: "/admin/products",
       create: "/admin/products",
       update: (id: string) => `/admin/products/${id}`,
       delete: (id: string) => `/admin/products/${id}`,
+      lowStock: "/admin/products/low-stock",
       uploadImages: (id: string) => `/admin/products/${id}/images`,
       uploadVideo: (id: string) => `/admin/products/${id}/video`,
     },
@@ -94,9 +107,9 @@ export const API_ENDPOINTS = {
       addTracking: (id: string) => `/admin/orders/${id}/tracking`,
     },
     users: {
-      list: "/admin/users",
-      detail: (id: string) => `/admin/users/${id}`,
-      update: (id: string) => `/admin/users/${id}`,
+      list: "/admin/customers",
+      detail: (id: string) => `/admin/customers/${id}`,
+      update: (id: string) => `/admin/customers/${id}`,
     },
     categories: {
       list: "/admin/categories",

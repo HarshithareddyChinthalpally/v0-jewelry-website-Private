@@ -2,12 +2,11 @@
 
 /**
  * Authentication Context Provider
- * 
+ *
  * SECURITY IMPLEMENTATION:
  * - Uses HTTP-only cookies for JWT storage (handled by backend)
  * - No sensitive data stored in localStorage
  * - CSRF protection via SameSite cookies
- * - Auto-refresh of user session
  * - Secure logout that clears server-side session
  */
 
@@ -65,22 +64,11 @@ interface AuthContextType {
   refreshUser: () => Promise<void>;
 }
 
-interface ApiError {
-  message: string;
-  code?: string;
-}
-
 // ============================================================================
-// API BASE URL & DEV MODE
+// API BASE URL
 // ============================================================================
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
-
-/** 
- * DEV_MODE: Set to true to use localStorage mock auth
- * Set to false when backend is ready
- */
-const DEV_MODE = true;
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1";
 
 // ============================================================================
 // CONTEXT CREATION
@@ -102,52 +90,21 @@ async function apiRequest<T>(
       "Content-Type": "application/json",
       ...options.headers,
     },
-    // IMPORTANT: Include credentials for HTTP-only cookies
     credentials: "include",
   });
 
   if (!response.ok) {
-    const error: ApiError = await response.json().catch(() => ({
+    const error = await response.json().catch(() => ({
       message: "An unexpected error occurred",
     }));
-    throw new Error(error.message || `HTTP error! status: ${response.status}`);
+    throw new Error(error.message || error.detail || `HTTP error! status: ${response.status}`);
   }
 
-  // Handle 204 No Content
   if (response.status === 204) {
     return {} as T;
   }
 
   return response.json();
-}
-
-// ============================================================================
-// PROVIDER COMPONENT
-// ============================================================================
-
-// ============================================================================
-// MOCK AUTH HELPERS (DEV MODE ONLY)
-// ============================================================================
-
-const MOCK_STORAGE_KEY = "vivojewels_mock_user";
-
-function getMockUser(): User | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const stored = localStorage.getItem(MOCK_STORAGE_KEY);
-    return stored ? JSON.parse(stored) : null;
-  } catch {
-    return null;
-  }
-}
-
-function setMockUser(user: User | null): void {
-  if (typeof window === "undefined") return;
-  if (user) {
-    localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(user));
-  } else {
-    localStorage.removeItem(MOCK_STORAGE_KEY);
-  }
 }
 
 // ============================================================================
@@ -163,19 +120,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isAdmin = user?.isAdmin ?? false;
 
   /**
-   * Fetch current user
-   * DEV_MODE: Uses localStorage
-   * PRODUCTION: Uses HTTP-only cookie via API
+   * Fetch current user from backend using HTTP-only cookie
    */
   const refreshUser = useCallback(async (): Promise<void> => {
-    if (DEV_MODE) {
-      setUser(getMockUser());
-      return;
-    }
-    
     try {
-      const userData = await apiRequest<User>("/auth/me");
-      setUser(userData);
+      const response = await apiRequest<{ success: boolean; data: { user: User } }>("/auth/me");
+      if (response.success && response.data?.user) {
+        const u = response.data.user;
+        setUser({
+          id: u.id,
+          email: u.email,
+          name: u.firstName ? `${u.firstName} ${u.lastName || ""}`.trim() : u.email,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          phone: u.phone,
+          isAdmin: u.isAdmin || false,
+          createdAt: u.createdAt,
+        });
+      } else {
+        setUser(null);
+      }
     } catch {
       setUser(null);
     }
@@ -197,111 +161,102 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshUser]);
 
   /**
-   * Login with email and password
+   * Login with email/phone and password
    */
   const login = async (data: LoginData): Promise<{ requiresOtp: boolean }> => {
-    if (DEV_MODE) {
-      // Mock login - accept any credentials
-      const identifier = data.emailOrPhone;
-      const isEmail = identifier.includes("@");
-      const mockUser: User = {
-        id: "mock-user-1",
-        email: isEmail ? identifier : `${identifier}@phone.local`,
-        name: isEmail ? identifier.split("@")[0] : identifier,
-        firstName: isEmail ? identifier.split("@")[0] : "User",
-        lastName: "Demo",
-        phone: isEmail ? "9876543210" : identifier,
-        isAdmin: identifier.includes("admin"),
-        createdAt: new Date().toISOString(),
-      };
-      setMockUser(mockUser);
-      setUser(mockUser);
-      return { requiresOtp: false };
-    }
-
-    const response = await apiRequest<{ user: User; requiresOtp: boolean }>(
+    const response = await apiRequest<{ success: boolean; data: { user: User; requiresOtp?: boolean } }>(
       "/auth/login",
       {
         method: "POST",
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          email_or_phone: data.emailOrPhone,
+          password: data.password,
+        }),
       }
     );
 
-    if (!response.requiresOtp) {
-      setUser(response.user);
+    if (response.success && response.data?.user && !response.data?.requiresOtp) {
+      const u = response.data.user;
+      setUser({
+        id: u.id,
+        email: u.email,
+        name: u.firstName ? `${u.firstName} ${u.lastName || ""}`.trim() : u.email,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        phone: u.phone,
+        isAdmin: u.isAdmin || false,
+        createdAt: u.createdAt,
+      });
     }
 
-    return { requiresOtp: response.requiresOtp };
+    return { requiresOtp: response.data?.requiresOtp || false };
   };
 
   /**
    * Register new user
    */
   const signup = async (data: SignupData): Promise<void> => {
-    if (DEV_MODE) {
-      // Mock signup
-      const identifier = data.emailOrPhone;
-      const isEmail = identifier.includes("@");
-      const mockUser: User = {
-        id: `mock-user-${Date.now()}`,
-        email: isEmail ? identifier : `${identifier}@phone.local`,
-        name: `${data.firstName} ${data.lastName}`,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        phone: isEmail ? "9876543210" : identifier,
-        isAdmin: false,
-        createdAt: new Date().toISOString(),
-      };
-      setMockUser(mockUser);
-      setUser(mockUser);
-      return;
-    }
+    const identifier = data.emailOrPhone;
+    const isEmail = identifier.includes("@");
 
-    const response = await apiRequest<{ user: User }>("/auth/signup", {
+    const response = await apiRequest<{ success: boolean; data: { user: User } }>("/auth/register", {
       method: "POST",
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        email: isEmail ? identifier : undefined,
+        phone: !isEmail ? identifier : undefined,
+        first_name: data.firstName,
+        last_name: data.lastName,
+        password: data.password,
+        confirm_password: data.password,
+      }),
     });
 
-    setUser(response.user);
+    if (response.success && response.data?.user) {
+      const u = response.data.user;
+      setUser({
+        id: u.id,
+        email: u.email,
+        name: `${u.firstName || data.firstName} ${u.lastName || data.lastName}`.trim(),
+        firstName: u.firstName || data.firstName,
+        lastName: u.lastName || data.lastName,
+        phone: u.phone,
+        isAdmin: false,
+        createdAt: u.createdAt,
+      });
+    }
   };
 
   /**
    * Verify OTP for two-factor authentication
    */
   const verifyOtp = async (data: VerifyOtpData): Promise<void> => {
-    if (DEV_MODE) {
-      // Mock OTP verification - accept any OTP
-      const mockUser: User = {
-        id: "mock-user-otp",
-        email: data.email,
-        name: data.email.split("@")[0],
-        isAdmin: false,
-        createdAt: new Date().toISOString(),
-      };
-      setMockUser(mockUser);
-      setUser(mockUser);
-      return;
-    }
-
-    const response = await apiRequest<{ user: User }>("/auth/verify-otp", {
+    const response = await apiRequest<{ success: boolean; data: { user: User } }>("/auth/verify-otp", {
       method: "POST",
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        email_or_phone: data.email,
+        otp: data.otp,
+      }),
     });
 
-    setUser(response.user);
+    if (response.success && response.data?.user) {
+      const u = response.data.user;
+      setUser({
+        id: u.id,
+        email: u.email,
+        name: u.firstName ? `${u.firstName} ${u.lastName || ""}`.trim() : u.email,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        phone: u.phone,
+        isAdmin: u.isAdmin || false,
+        createdAt: u.createdAt,
+      });
+    }
   };
 
   /**
    * Logout user
    */
   const logout = async (): Promise<void> => {
-    if (DEV_MODE) {
-      setMockUser(null);
-      setUser(null);
-      router.push("/");
-      return;
-    }
-
     try {
       await apiRequest("/auth/logout", { method: "POST" });
     } catch {

@@ -96,7 +96,7 @@ export interface PaymentVerificationPayload {
 // CONSTANTS
 // ============================================================================
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1";
 
 // Key ID is fetched dynamically from server action - never stored as env on client
 let RAZORPAY_KEY_ID = "";
@@ -371,7 +371,7 @@ export async function isRazorpayConfigured(): Promise<boolean> {
 // MOCK FUNCTIONS (DEV MODE)
 // ============================================================================
 
-const DEV_MODE = true; // Set to false when backend is ready
+const DEV_MODE = false;
 
 /**
  * Mock create order for development

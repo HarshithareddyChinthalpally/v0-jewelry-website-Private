@@ -55,14 +55,8 @@ const apiClient: AxiosInstance = axios.create({
 // REQUEST INTERCEPTOR
 // ============================================================================
 
-/**
- * Request interceptor to add authentication headers
- * JWT token is stored in HTTP-only cookies, automatically sent with requests
- */
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    // Add any custom headers if needed
-    // JWT is handled automatically via HTTP-only cookies
     return config;
   },
   (error: AxiosError) => {
@@ -75,28 +69,20 @@ apiClient.interceptors.request.use(
 // ============================================================================
 
 /**
- * Response interceptor for error handling and token refresh
- * Handles 401 errors by attempting to refresh the token
+ * Response interceptor for error handling
+ * Handles 401 errors by redirecting to login
  */
+let isRedirecting = false;
+
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalRequest = error.config;
-
-    // If we get a 401 and haven't already tried to refresh
-    if (error.response?.status === 401 && originalRequest) {
-      try {
-        // Attempt to refresh the token
-        await apiClient.post(API_ENDPOINTS.auth.refresh);
-        // Retry the original request
-        return apiClient(originalRequest);
-      } catch (refreshError) {
-        // If refresh fails, redirect to login
-        if (typeof window !== "undefined") {
-          window.location.href = "/login";
-        }
-        return Promise.reject(refreshError);
+    if (error.response?.status === 401 && !isRedirecting) {
+      isRedirecting = true;
+      if (typeof window !== "undefined") {
+        window.location.href = "/login";
       }
+      setTimeout(() => { isRedirecting = false; }, 3000);
     }
 
     return Promise.reject(error);
@@ -109,6 +95,14 @@ apiClient.interceptors.response.use(
 
 export const authApi = {
   /**
+   * Register a new user
+   */
+  register: async (data: { email: string; phone: string; first_name: string; last_name: string; password: string; confirm_password: string }): Promise<ApiResponse<AuthResponse>> => {
+    const response = await apiClient.post(API_ENDPOINTS.auth.register, data);
+    return response.data;
+  },
+
+  /**
    * Login with email/phone and password
    * On success, JWT is set in HTTP-only cookie
    */
@@ -119,7 +113,6 @@ export const authApi = {
 
   /**
    * Verify OTP sent to email/phone
-   * Used for two-factor authentication
    */
   verifyOtp: async (data: VerifyOtpRequest): Promise<ApiResponse<AuthResponse>> => {
     const response = await apiClient.post(API_ENDPOINTS.auth.verifyOtp, data);
@@ -128,7 +121,6 @@ export const authApi = {
 
   /**
    * Request password reset link
-   * Sends email/SMS with reset instructions
    */
   forgotPassword: async (data: ForgotPasswordRequest): Promise<ApiResponse<{ message: string }>> => {
     const response = await apiClient.post(API_ENDPOINTS.auth.forgotPassword, data);
@@ -140,6 +132,14 @@ export const authApi = {
    */
   resetPassword: async (data: ResetPasswordRequest): Promise<ApiResponse<{ message: string }>> => {
     const response = await apiClient.post(API_ENDPOINTS.auth.resetPassword, data);
+    return response.data;
+  },
+
+  /**
+   * Get current authenticated user info
+   */
+  me: async (): Promise<ApiResponse<{ user: User }>> => {
+    const response = await apiClient.get(API_ENDPOINTS.auth.me);
     return response.data;
   },
 
@@ -168,24 +168,19 @@ export const productsApi = {
     pageSize: number = 12
   ): Promise<ApiResponse<PaginatedProducts>> => {
     const params = new URLSearchParams();
-    
-    // Add pagination
+
     params.append("page", page.toString());
-    params.append("pageSize", pageSize.toString());
-    
-    // Add sort
-    if (sort) params.append("sort", sort);
-    
-    // Add filters
+    params.append("page_size", pageSize.toString());
+
+    if (sort) params.append("sort_by", sort);
+
     if (filters) {
-      if (filters.category) params.append("category", filters.category);
-      if (filters.minPrice !== undefined) params.append("minPrice", filters.minPrice.toString());
-      if (filters.maxPrice !== undefined) params.append("maxPrice", filters.maxPrice.toString());
-      if (filters.colors?.length) params.append("colors", filters.colors.join(","));
-      if (filters.materials?.length) params.append("materials", filters.materials.join(","));
-      if (filters.occasions?.length) params.append("occasions", filters.occasions.join(","));
-      if (filters.inStock !== undefined) params.append("inStock", filters.inStock.toString());
-      if (filters.search) params.append("search", filters.search);
+      if (filters.category) params.append("category_id", filters.category);
+      if (filters.minPrice !== undefined) params.append("min_price", filters.minPrice.toString());
+      if (filters.maxPrice !== undefined) params.append("max_price", filters.maxPrice.toString());
+      if (filters.colors?.length) params.append("color", filters.colors[0]);
+      if (filters.materials?.length) params.append("material", filters.materials[0]);
+      if (filters.search) params.append("q", filters.search);
     }
 
     const response = await apiClient.get(`${API_ENDPOINTS.products.list}?${params}`);
@@ -193,7 +188,7 @@ export const productsApi = {
   },
 
   /**
-   * Get single product by ID
+   * Get single product by ID or slug
    */
   getProduct: async (id: string): Promise<ApiResponse<Product>> => {
     const response = await apiClient.get(API_ENDPOINTS.products.detail(id));
@@ -205,6 +200,14 @@ export const productsApi = {
    */
   searchProducts: async (query: string): Promise<ApiResponse<Product[]>> => {
     const response = await apiClient.get(`${API_ENDPOINTS.products.search}?q=${encodeURIComponent(query)}`);
+    return response.data;
+  },
+
+  /**
+   * Get featured products for homepage
+   */
+  getFeatured: async (): Promise<ApiResponse<{ products: Product[] }>> => {
+    const response = await apiClient.get(API_ENDPOINTS.products.featured);
     return response.data;
   },
 
@@ -266,7 +269,7 @@ export const cartApi = {
    * Remove item from cart
    */
   removeFromCart: async (itemId: string): Promise<ApiResponse<Cart>> => {
-    const response = await apiClient.delete(`${API_ENDPOINTS.cart.remove}/${itemId}`);
+    const response = await apiClient.delete(API_ENDPOINTS.cart.remove(itemId));
     return response.data;
   },
 
@@ -287,8 +290,8 @@ export const ordersApi = {
   /**
    * Get all orders for current user
    */
-  getOrders: async (): Promise<ApiResponse<Order[]>> => {
-    const response = await apiClient.get(API_ENDPOINTS.orders.list);
+  getOrders: async (page: number = 1, pageSize: number = 20): Promise<ApiResponse<Order[]>> => {
+    const response = await apiClient.get(`${API_ENDPOINTS.orders.list}?page=${page}&page_size=${pageSize}`);
     return response.data;
   },
 
@@ -305,6 +308,14 @@ export const ordersApi = {
    */
   createOrder: async (data: CreateOrderRequest): Promise<ApiResponse<Order>> => {
     const response = await apiClient.post(API_ENDPOINTS.orders.create, data);
+    return response.data;
+  },
+
+  /**
+   * Cancel an order
+   */
+  cancelOrder: async (id: string): Promise<ApiResponse<Order>> => {
+    const response = await apiClient.post(API_ENDPOINTS.orders.cancel(id));
     return response.data;
   },
 };
@@ -402,41 +413,26 @@ export const userApi = {
 export const adminApi = {
   // Product Management
   products: {
-    /**
-     * Get all products for admin
-     */
     getProducts: async (page: number = 1, pageSize: number = 20): Promise<ApiResponse<PaginatedProducts>> => {
-      const response = await apiClient.get(`${API_ENDPOINTS.admin.products.list}?page=${page}&pageSize=${pageSize}`);
+      const response = await apiClient.get(`${API_ENDPOINTS.admin.products.list}?page=${page}&page_size=${pageSize}`);
       return response.data;
     },
 
-    /**
-     * Create a new product
-     */
     createProduct: async (data: ProductFormData): Promise<ApiResponse<Product>> => {
       const response = await apiClient.post(API_ENDPOINTS.admin.products.create, data);
       return response.data;
     },
 
-    /**
-     * Update an existing product
-     */
     updateProduct: async (id: string, data: ProductFormData): Promise<ApiResponse<Product>> => {
       const response = await apiClient.put(API_ENDPOINTS.admin.products.update(id), data);
       return response.data;
     },
 
-    /**
-     * Delete a product
-     */
     deleteProduct: async (id: string): Promise<ApiResponse<{ message: string }>> => {
       const response = await apiClient.delete(API_ENDPOINTS.admin.products.delete(id));
       return response.data;
     },
 
-    /**
-     * Upload product images to Cloudinary
-     */
     uploadImages: async (productId: string, files: FormData): Promise<ApiResponse<string[]>> => {
       const response = await apiClient.post(API_ENDPOINTS.admin.products.uploadImages(productId), files, {
         headers: { "Content-Type": "multipart/form-data" },
@@ -444,9 +440,6 @@ export const adminApi = {
       return response.data;
     },
 
-    /**
-     * Upload product video to Cloudinary
-     */
     uploadVideo: async (productId: string, file: FormData): Promise<ApiResponse<string>> => {
       const response = await apiClient.post(API_ENDPOINTS.admin.products.uploadVideo(productId), file, {
         headers: { "Content-Type": "multipart/form-data" },
@@ -457,35 +450,23 @@ export const adminApi = {
 
   // Order Management
   orders: {
-    /**
-     * Get all orders for admin
-     */
     getOrders: async (status?: string, page: number = 1, pageSize: number = 20): Promise<ApiResponse<{ orders: Order[]; total: number }>> => {
-      const params = new URLSearchParams({ page: page.toString(), pageSize: pageSize.toString() });
-      if (status) params.append("status", status);
+      const params = new URLSearchParams({ page: page.toString(), page_size: pageSize.toString() });
+      if (status) params.append("status_filter", status);
       const response = await apiClient.get(`${API_ENDPOINTS.admin.orders.list}?${params}`);
       return response.data;
     },
 
-    /**
-     * Get single order details
-     */
     getOrder: async (id: string): Promise<ApiResponse<Order>> => {
       const response = await apiClient.get(API_ENDPOINTS.admin.orders.detail(id));
       return response.data;
     },
 
-    /**
-     * Update order status
-     */
-    updateStatus: async (id: string, status: string): Promise<ApiResponse<Order>> => {
-      const response = await apiClient.put(API_ENDPOINTS.admin.orders.updateStatus(id), { status });
+    updateStatus: async (id: string, status: string, trackingId?: string, courier?: string): Promise<ApiResponse<Order>> => {
+      const response = await apiClient.put(API_ENDPOINTS.admin.orders.updateStatus(id), { status, tracking_id: trackingId, courier });
       return response.data;
     },
 
-    /**
-     * Add tracking ID to order
-     */
     addTracking: async (id: string, trackingId: string): Promise<ApiResponse<Order>> => {
       const response = await apiClient.put(API_ENDPOINTS.admin.orders.addTracking(id), { trackingId });
       return response.data;
@@ -494,25 +475,16 @@ export const adminApi = {
 
   // User Management
   users: {
-    /**
-     * Get all users
-     */
     getUsers: async (page: number = 1, pageSize: number = 20): Promise<ApiResponse<{ users: User[]; total: number }>> => {
-      const response = await apiClient.get(`${API_ENDPOINTS.admin.users.list}?page=${page}&pageSize=${pageSize}`);
+      const response = await apiClient.get(`${API_ENDPOINTS.admin.users.list}?page=${page}&page_size=${pageSize}`);
       return response.data;
     },
 
-    /**
-     * Get single user details
-     */
     getUser: async (id: string): Promise<ApiResponse<User>> => {
       const response = await apiClient.get(API_ENDPOINTS.admin.users.detail(id));
       return response.data;
     },
 
-    /**
-     * Update user details
-     */
     updateUser: async (id: string, data: Partial<User>): Promise<ApiResponse<User>> => {
       const response = await apiClient.put(API_ENDPOINTS.admin.users.update(id), data);
       return response.data;
@@ -521,33 +493,21 @@ export const adminApi = {
 
   // Category Management
   categories: {
-    /**
-     * Get all categories
-     */
     getCategories: async (): Promise<ApiResponse<Category[]>> => {
       const response = await apiClient.get(API_ENDPOINTS.admin.categories.list);
       return response.data;
     },
 
-    /**
-     * Create a new category
-     */
     createCategory: async (data: Partial<Category>): Promise<ApiResponse<Category>> => {
       const response = await apiClient.post(API_ENDPOINTS.admin.categories.create, data);
       return response.data;
     },
 
-    /**
-     * Update a category
-     */
     updateCategory: async (id: string, data: Partial<Category>): Promise<ApiResponse<Category>> => {
       const response = await apiClient.put(API_ENDPOINTS.admin.categories.update(id), data);
       return response.data;
     },
 
-    /**
-     * Delete a category
-     */
     deleteCategory: async (id: string): Promise<ApiResponse<{ message: string }>> => {
       const response = await apiClient.delete(API_ENDPOINTS.admin.categories.delete(id));
       return response.data;
@@ -555,399 +515,127 @@ export const adminApi = {
   },
 
   // Dashboard Stats
-  /**
-   * Get dashboard statistics
-   */
   getDashboardStats: async (): Promise<ApiResponse<DashboardStats>> => {
-    const response = await apiClient.get("/admin/dashboard/stats");
+    const response = await apiClient.get(API_ENDPOINTS.admin.dashboard);
     return response.data;
   },
 };
 
 // ============================================================================
-// MOCK API FOR DEVELOPMENT
-// ============================================================================
-
-/** Mock products matching the Product type interface */
-const mockProducts: Product[] = [
-  {
-    id: "1",
-    name: "Traditional Gold Plated Jhumka Earrings",
-    slug: "traditional-gold-plated-jhumka-earrings",
-    description: "Beautiful handcrafted jhumka earrings with intricate detailing. Perfect for weddings and festive occasions.",
-    price: 1999,
-    discountedPrice: 1499,
-    images: [
-      "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=400&h=400&fit=crop",
-      "https://images.unsplash.com/photo-1515562141207-7a84e5dc4c8f?w=400&h=400&fit=crop"
-    ],
-    categoryId: "cat-earrings",
-    categoryName: "earrings",
-    stock: 15,
-    badge: "new",
-    material: "Gold Plated Brass",
-    color: "Gold",
-    weight: "18 grams",
-    rating: 4.5,
-    reviewsCount: 23,
-    createdAt: "2024-01-01T00:00:00Z",
-    updatedAt: "2024-01-01T00:00:00Z",
-  },
-  {
-    id: "2",
-    name: "Kundan Choker Necklace Set",
-    slug: "kundan-choker-necklace-set",
-    description: "Exquisite kundan choker necklace with matching earrings. A statement piece for special occasions.",
-    price: 3999,
-    discountedPrice: 2999,
-    images: [
-      "https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=400&h=400&fit=crop"
-    ],
-    categoryId: "cat-necklaces",
-    categoryName: "necklaces",
-    stock: 8,
-    badge: "bestseller",
-    material: "Kundan with Gold Plating",
-    color: "Gold/Multi",
-    weight: "45 grams",
-    rating: 4.8,
-    reviewsCount: 56,
-    createdAt: "2024-01-05T00:00:00Z",
-    updatedAt: "2024-01-05T00:00:00Z",
-  },
-  {
-    id: "3",
-    name: "Pearl Drop Earrings",
-    slug: "pearl-drop-earrings",
-    description: "Elegant pearl drop earrings with gold accents. Perfect for both casual and formal wear.",
-    price: 1299,
-    discountedPrice: 899,
-    images: [
-      "https://images.unsplash.com/photo-1630019852942-f89202989a59?w=400&h=400&fit=crop"
-    ],
-    categoryId: "cat-earrings",
-    categoryName: "earrings",
-    stock: 25,
-    badge: "new",
-    material: "Pearl with Gold Plating",
-    color: "White/Gold",
-    weight: "8 grams",
-    rating: 4.2,
-    reviewsCount: 15,
-    createdAt: "2024-01-10T00:00:00Z",
-    updatedAt: "2024-01-10T00:00:00Z",
-  },
-  {
-    id: "4",
-    name: "Antique Gold Bangle Set",
-    slug: "antique-gold-bangle-set",
-    description: "Set of 4 antique gold finish bangles with traditional patterns. Stack them for a bold look.",
-    price: 2499,
-    discountedPrice: 1799,
-    images: [
-      "https://images.unsplash.com/photo-1611652022419-a9419f74343d?w=400&h=400&fit=crop"
-    ],
-    categoryId: "cat-bangles",
-    categoryName: "bangles",
-    stock: 12,
-    badge: "trending",
-    material: "Antique Gold Plated Brass",
-    color: "Antique Gold",
-    weight: "60 grams",
-    rating: 4.6,
-    reviewsCount: 34,
-    createdAt: "2024-01-15T00:00:00Z",
-    updatedAt: "2024-01-15T00:00:00Z",
-  },
-  {
-    id: "5",
-    name: "Temple Design Statement Ring",
-    slug: "temple-design-statement-ring",
-    description: "Stunning temple design ring with intricate carvings. A piece that tells a story.",
-    price: 999,
-    discountedPrice: 699,
-    images: [
-      "https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=400&h=400&fit=crop"
-    ],
-    categoryId: "cat-rings",
-    categoryName: "rings",
-    stock: 20,
-    material: "Temple Gold Plated",
-    color: "Gold",
-    weight: "12 grams",
-    rating: 4.0,
-    reviewsCount: 9,
-    createdAt: "2024-01-20T00:00:00Z",
-    updatedAt: "2024-01-20T00:00:00Z",
-  },
-  {
-    id: "6",
-    name: "Silver Anklet with Bells",
-    slug: "silver-anklet-with-bells",
-    description: "Traditional silver anklet with tiny bells. Creates a melodious sound with every step.",
-    price: 799,
-    discountedPrice: 599,
-    images: [
-      "https://images.unsplash.com/photo-1602173574767-37ac01994b2a?w=400&h=400&fit=crop"
-    ],
-    categoryId: "cat-anklets",
-    categoryName: "anklets",
-    stock: 30,
-    badge: "new",
-    material: "Sterling Silver",
-    color: "Silver",
-    weight: "15 grams",
-    rating: 4.3,
-    reviewsCount: 18,
-    createdAt: "2024-02-01T00:00:00Z",
-    updatedAt: "2024-02-01T00:00:00Z",
-  },
-  {
-    id: "7",
-    name: "Meenakari Bracelet",
-    slug: "meenakari-bracelet",
-    description: "Colorful meenakari bracelet with traditional Rajasthani art. A vibrant accessory for any outfit.",
-    price: 1599,
-    discountedPrice: 1299,
-    images: [
-      "https://images.unsplash.com/photo-1573408301185-9146fe634ad0?w=400&h=400&fit=crop"
-    ],
-    categoryId: "cat-bracelets",
-    categoryName: "bracelets",
-    stock: 18,
-    badge: "bestseller",
-    material: "Meenakari on Brass",
-    color: "Multi",
-    weight: "22 grams",
-    rating: 4.7,
-    reviewsCount: 41,
-    createdAt: "2024-02-05T00:00:00Z",
-    updatedAt: "2024-02-05T00:00:00Z",
-  },
-  {
-    id: "8",
-    name: "Bridal Maang Tikka",
-    slug: "bridal-maang-tikka",
-    description: "Stunning bridal maang tikka with pearls and kundan work. Complete your bridal look.",
-    price: 2799,
-    discountedPrice: 1999,
-    images: [
-      "https://images.unsplash.com/photo-1601121141461-9d6647bca1ed?w=400&h=400&fit=crop"
-    ],
-    categoryId: "cat-hair-accessories",
-    categoryName: "hair-accessories",
-    stock: 6,
-    badge: "limited",
-    material: "Kundan with Pearls",
-    color: "Gold/Pearl",
-    weight: "25 grams",
-    rating: 4.9,
-    reviewsCount: 67,
-    createdAt: "2024-02-10T00:00:00Z",
-    updatedAt: "2024-02-10T00:00:00Z",
-  },
-];
-
-const mockOrders = [
-  {
-    id: "VJ12345ABC",
-    orderNumber: "VJ24010001",
-    items: [
-      {
-        id: "item1",
-        productId: mockProducts[0].id,
-        productName: mockProducts[0].name,
-        productImage: mockProducts[0].images[0],
-        quantity: 1,
-        price: 1499,
-      },
-      {
-        id: "item2",
-        productId: mockProducts[2].id,
-        productName: mockProducts[2].name,
-        productImage: mockProducts[2].images[0],
-        quantity: 2,
-        price: 899,
-      },
-    ],
-    subtotal: 3297,
-    shipping: 0,
-    tax: 0,
-    discount: 0,
-    total: 3297,
-    status: "delivered" as const,
-    paymentMethod: "upi" as const,
-    paymentStatus: "completed" as const,
-    shippingAddress: {
-      id: "addr1",
-      userId: "mock-user-1",
-      fullName: "Priya Sharma",
-      phone: "9876543210",
-      houseFlat: "123, Green Park",
-      street: "Hauz Khas",
-      city: "New Delhi",
-      state: "Delhi",
-      zipCode: "110016",
-      country: "India",
-      isDefault: true,
-      createdAt: "2024-01-01T00:00:00Z",
-      updatedAt: "2024-01-01T00:00:00Z",
-    },
-    createdAt: "2024-01-15T10:30:00Z",
-    updatedAt: "2024-01-20T14:00:00Z",
-  },
-  {
-    id: "VJ67890DEF",
-    orderNumber: "VJ24010002",
-    items: [
-      {
-        id: "item3",
-        productId: mockProducts[1].id,
-        productName: mockProducts[1].name,
-        productImage: mockProducts[1].images[0],
-        quantity: 1,
-        price: 2999,
-      },
-    ],
-    subtotal: 2999,
-    shipping: 0,
-    tax: 0,
-    discount: 0,
-    total: 2999,
-    status: "shipped" as const,
-    paymentMethod: "upi" as const,
-    paymentStatus: "completed" as const,
-    shippingAddress: {
-      id: "addr1",
-      userId: "mock-user-1",
-      fullName: "Priya Sharma",
-      phone: "9876543210",
-      houseFlat: "123, Green Park",
-      street: "Hauz Khas",
-      city: "New Delhi",
-      state: "Delhi",
-      zipCode: "110016",
-      country: "India",
-      isDefault: true,
-      createdAt: "2024-01-01T00:00:00Z",
-      updatedAt: "2024-01-01T00:00:00Z",
-    },
-    createdAt: "2024-01-25T15:45:00Z",
-    updatedAt: "2024-01-27T09:00:00Z",
-  },
-];
-
-const mockAddresses: Address[] = [
-  {
-    id: "addr1",
-    userId: "mock-user-1",
-    fullName: "Priya Sharma",
-    phone: "9876543210",
-    houseFlat: "123, Green Park",
-    street: "Hauz Khas, Near Metro Station",
-    city: "New Delhi",
-    state: "Delhi",
-    zipCode: "110016",
-    country: "India",
-    isDefault: true,
-    createdAt: "2024-01-01T00:00:00Z",
-    updatedAt: "2024-01-01T00:00:00Z",
-  },
-  {
-    id: "addr2",
-    userId: "mock-user-1",
-    fullName: "Priya Sharma",
-    phone: "9876543210",
-    houseFlat: "456, MG Road",
-    street: "Indiranagar",
-    city: "Bangalore",
-    state: "Karnataka",
-    zipCode: "560038",
-    country: "India",
-    isDefault: false,
-    createdAt: "2024-01-01T00:00:00Z",
-    updatedAt: "2024-01-01T00:00:00Z",
-  },
-];
-
-// ============================================================================
 // UNIFIED API OBJECT FOR COMPONENTS
+// Uses real backend API calls
 // ============================================================================
 
-/** Unified API object for easy imports in components */
-export const mockApi = {
+export const api = {
   products: {
-    getAll: async (filters?: { 
-      category?: string; 
-      sortBy?: string; 
-      minPrice?: number; 
+    getAll: async (filters?: {
+      category?: string;
+      sortBy?: string;
+      minPrice?: number;
       maxPrice?: number;
       limit?: number;
     }): Promise<Product[]> => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      let filtered = [...mockProducts];
-      
-      if (filters?.category) {
-        filtered = filtered.filter((p) => p.categoryName === filters.category);
+      try {
+        const params = new URLSearchParams();
+        params.append("page", "1");
+        params.append("page_size", (filters?.limit || 12).toString());
+
+        if (filters?.category) params.append("category_id", filters.category);
+        if (filters?.minPrice !== undefined) params.append("min_price", filters.minPrice.toString());
+        if (filters?.maxPrice !== undefined) params.append("max_price", filters.maxPrice.toString());
+        if (filters?.sortBy) {
+          const sortMap: Record<string, string> = {
+            "price-low-high": "price_low",
+            "price-high-low": "price_high",
+            "newest": "newest",
+            "popularity": "popular",
+            "rating": "rating",
+          };
+          params.append("sort_by", sortMap[filters.sortBy] || "newest");
+        }
+
+        const response = await apiClient.get(`${API_ENDPOINTS.products.list}?${params}`);
+        return response.data?.data?.products || [];
+      } catch (error) {
+        console.error("Failed to fetch products:", error);
+        return [];
       }
-      if (filters?.minPrice !== undefined) {
-        const effectivePrice = (p: Product) => p.discountedPrice || p.price;
-        filtered = filtered.filter((p) => effectivePrice(p) >= filters.minPrice!);
-      }
-      if (filters?.maxPrice !== undefined) {
-        const effectivePrice = (p: Product) => p.discountedPrice || p.price;
-        filtered = filtered.filter((p) => effectivePrice(p) <= filters.maxPrice!);
-      }
-      if (filters?.sortBy === "price-low-high") {
-        filtered.sort((a, b) => (a.discountedPrice || a.price) - (b.discountedPrice || b.price));
-      } else if (filters?.sortBy === "price-high-low") {
-        filtered.sort((a, b) => (b.discountedPrice || b.price) - (a.discountedPrice || a.price));
-      }
-      if (filters?.limit) {
-        filtered = filtered.slice(0, filters.limit);
-      }
-      
-      return filtered;
     },
     getById: async (id: string): Promise<Product | null> => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return mockProducts.find((p) => p.id === id) || null;
+      try {
+        const response = await apiClient.get(API_ENDPOINTS.products.detail(id));
+        return response.data?.data?.product || null;
+      } catch (error) {
+        console.error("Failed to fetch product:", error);
+        return null;
+      }
     },
     getFeatured: async (): Promise<Product[]> => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return mockProducts.filter((p) => p.badge === "bestseller" || p.badge === "trending");
+      try {
+        const response = await apiClient.get(API_ENDPOINTS.products.featured);
+        return response.data?.data?.products || [];
+      } catch (error) {
+        console.error("Failed to fetch featured products:", error);
+        return [];
+      }
     },
     getNew: async (): Promise<Product[]> => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return mockProducts.filter((p) => p.badge === "new");
+      try {
+        const params = new URLSearchParams();
+        params.append("page", "1");
+        params.append("page_size", "8");
+        params.append("sort_by", "newest");
+        const response = await apiClient.get(`${API_ENDPOINTS.products.list}?${params}`);
+        return response.data?.data?.products || [];
+      } catch (error) {
+        console.error("Failed to fetch new products:", error);
+        return [];
+      }
     },
   },
   orders: {
-    getAll: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      return mockOrders;
+    getAll: async (): Promise<Order[]> => {
+      try {
+        const response = await apiClient.get(API_ENDPOINTS.orders.list);
+        return response.data?.data?.orders || response.data?.data || [];
+      } catch (error) {
+        console.error("Failed to fetch orders:", error);
+        return [];
+      }
     },
-    getById: async (id: string) => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return mockOrders.find((o) => o.id === id) || null;
+    getById: async (id: string): Promise<Order | null> => {
+      try {
+        const response = await apiClient.get(API_ENDPOINTS.orders.detail(id));
+        return response.data?.data?.order || response.data?.data || null;
+      } catch (error) {
+        console.error("Failed to fetch order:", error);
+        return null;
+      }
     },
   },
   wishlist: {
     getAll: async (): Promise<Product[]> => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return mockProducts.slice(0, 3);
+      try {
+        const response = await apiClient.get(API_ENDPOINTS.users.wishlist);
+        return response.data?.data?.items || response.data?.data || [];
+      } catch (error) {
+        console.error("Failed to fetch wishlist:", error);
+        return [];
+      }
     },
   },
   addresses: {
     getAll: async (): Promise<Address[]> => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return mockAddresses;
+      try {
+        const response = await apiClient.get(API_ENDPOINTS.users.addresses);
+        return response.data?.data?.addresses || response.data?.data || [];
+      } catch (error) {
+        console.error("Failed to fetch addresses:", error);
+        return [];
+      }
     },
   },
 };
 
-// Export api as alias for mockApi (used by components)
-export const api = mockApi;
-
-// Export the axios instance for custom requests  
+// Export the axios instance for custom requests
 export default apiClient;
