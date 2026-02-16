@@ -44,7 +44,32 @@ function getGridClasses(columns: ProductGridProps["columns"]) {
   const lg = columns?.lg ?? 4;
   const xl = columns?.xl ?? 4;
 
-  return `grid grid-cols-${sm} md:grid-cols-${md} lg:grid-cols-${lg} xl:grid-cols-${xl} gap-4 md:gap-6`;
+  const colMap: Record<number, string> = {
+    1: "grid-cols-1",
+    2: "grid-cols-2",
+    3: "grid-cols-3",
+    4: "grid-cols-4",
+    5: "grid-cols-5",
+    6: "grid-cols-6",
+  };
+
+  const mdMap: Record<number, string> = {
+    2: "md:grid-cols-2",
+    3: "md:grid-cols-3",
+  };
+
+  const lgMap: Record<number, string> = {
+    3: "lg:grid-cols-3",
+    4: "lg:grid-cols-4",
+  };
+
+  const xlMap: Record<number, string> = {
+    4: "xl:grid-cols-4",
+    5: "xl:grid-cols-5",
+    6: "xl:grid-cols-6",
+  };
+
+  return `grid ${colMap[sm]} ${mdMap[md]} ${lgMap[lg]} ${xlMap[xl]} gap-4 md:gap-6`;
 }
 
 // ============================================================================

@@ -825,7 +825,7 @@ export default function CheckoutPage() {
 
             {/* Order Summary Sidebar */}
             <div className="lg:col-span-1">
-              <Card className="sticky top-4">
+              <Card className="lg:sticky lg:top-4">
                 <CardHeader>
                   <CardTitle className="font-serif">Order Summary</CardTitle>
                 </CardHeader>

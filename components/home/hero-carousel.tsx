@@ -189,7 +189,7 @@ export function HeroCarousel({
 
                   {/* Title */}
                   <h2 
-                    className="text-3xl md:text-5xl lg:text-6xl font-serif font-semibold text-foreground mb-4 opacity-0 animate-[slideUp_0.6s_ease-out_0.4s_forwards]"
+                    className="text-2xl sm:text-3xl md:text-5xl lg:text-6xl font-serif font-semibold text-foreground mb-4 opacity-0 animate-[slideUp_0.6s_ease-out_0.4s_forwards]"
                     key={`title-${currentSlide}`}
                   >
                     {slide.title}
