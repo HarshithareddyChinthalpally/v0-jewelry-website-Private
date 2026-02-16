@@ -5,13 +5,13 @@
 
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, Upload, X, Plus, ImageIcon } from "lucide-react";
+import { ArrowLeft, X, Plus, ImageIcon, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,7 +48,12 @@ interface ProductForm {
   occasion: string;
   isNew: boolean;
   isFeatured: boolean;
-  images: string[];
+}
+
+/** Image entry: either a local file or an already-uploaded URL */
+interface ImageEntry {
+  file?: File;
+  preview: string; // object URL for local files, or the cloudinary URL
 }
 
 const initialFormState: ProductForm = {
@@ -65,40 +70,49 @@ const initialFormState: ProductForm = {
   occasion: "",
   isNew: true,
   isFeatured: false,
-  images: [],
 };
 
 export default function AddProductPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [form, setForm] = useState<ProductForm>(initialFormState);
+  const [images, setImages] = useState<ImageEntry[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   /** Update form field */
   const updateField = (
     field: keyof ProductForm,
-    value: string | boolean | string[],
+    value: string | boolean,
   ) => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  /** Handle image upload (mock - just uses URL) */
-  const handleImageAdd = () => {
-    const url = prompt("Enter image URL:");
-    if (url) {
-      updateField("images", [...form.images, url]);
-    }
+  /** Handle file selection */
+  const handleImageAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files) return;
+
+    const newEntries: ImageEntry[] = Array.from(files).map((file) => ({
+      file,
+      preview: URL.createObjectURL(file),
+    }));
+    setImages((prev) => [...prev, ...newEntries]);
+
+    // Reset input so the same file can be re-selected
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  /** Remove image */
+  /** Remove image and revoke object URL */
   const removeImage = (index: number) => {
-    updateField(
-      "images",
-      form.images.filter((_, i) => i !== index),
-    );
+    setImages((prev) => {
+      const removed = prev[index];
+      if (removed?.file) URL.revokeObjectURL(removed.preview);
+      return prev.filter((_, i) => i !== index);
+    });
   };
 
-  /** Handle form submission */
+  /** Handle form submission: create product then upload images */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -112,7 +126,7 @@ export default function AddProductPage() {
       return;
     }
 
-    if (form.images.length === 0) {
+    if (images.length === 0) {
       toast({
         variant: "destructive",
         title: "Validation Error",
@@ -125,19 +139,46 @@ export default function AddProductPage() {
 
     try {
       const { adminApi } = await import("@/lib/api");
-      await adminApi.products.createProduct(form as any);
+
+      // Step 1: Create the product
+      const productRes = await adminApi.products.createProduct({
+        name: form.name,
+        description: form.description,
+        price: parseFloat(form.price),
+        discounted_price: form.discountedPrice ? parseFloat(form.discountedPrice) : undefined,
+        category_id: form.category,
+        material: form.material || undefined,
+        color: form.color || undefined,
+        size: form.size || undefined,
+        weight: form.weight || undefined,
+        stock: parseInt(form.stock, 10),
+        occasion: form.occasion || undefined,
+        is_new: form.isNew,
+        is_featured: form.isFeatured,
+      } as any);
+
+      const productId = (productRes as any)?.data?.product?.id;
+      if (!productId) throw new Error("Product created but no ID returned");
+
+      // Step 2: Upload images to Cloudinary via backend
+      const formData = new FormData();
+      for (const img of images) {
+        if (img.file) formData.append("files", img.file);
+      }
+
+      await adminApi.products.uploadImages(productId, formData);
 
       toast({
         title: "Product Created",
-        description: `${form.name} has been added to your inventory.`,
+        description: `${form.name} has been added with ${images.length} image(s).`,
       });
 
       router.push("/admin/products");
-    } catch (error) {
+    } catch (error: any) {
       toast({
         variant: "destructive",
         title: "Error",
-        description: "Failed to create product. Please try again.",
+        description: error?.response?.data?.detail || "Failed to create product. Please try again.",
       });
     } finally {
       setIsSubmitting(false);
@@ -380,16 +421,26 @@ export default function AddProductPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
+                {/* Hidden file input */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={handleImageAdd}
+                />
+
                 {/* Image preview grid */}
-                {form.images.length > 0 && (
+                {images.length > 0 && (
                   <div className="grid grid-cols-2 gap-2">
-                    {form.images.map((image, index) => (
+                    {images.map((img, index) => (
                       <div
                         key={index}
                         className="relative aspect-square overflow-hidden rounded-lg border border-border"
                       >
                         <Image
-                          src={image || "/placeholder.svg"}
+                          src={img.preview}
                           alt={`Product image ${index + 1}`}
                           fill
                           className="object-cover"
@@ -414,20 +465,20 @@ export default function AddProductPage() {
                 {/* Upload button */}
                 <button
                   type="button"
-                  onClick={handleImageAdd}
+                  onClick={() => fileInputRef.current?.click()}
                   className="flex w-full flex-col items-center gap-2 rounded-lg border-2 border-dashed border-border p-6 text-center transition-colors hover:border-primary hover:bg-muted/50"
                 >
-                  {form.images.length === 0 ? (
+                  {images.length === 0 ? (
                     <>
                       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
                         <ImageIcon className="h-6 w-6 text-muted-foreground" />
                       </div>
                       <div>
                         <p className="text-sm font-medium text-foreground">
-                          Add product images
+                          Upload product images
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Click to add image URL
+                          Click to select files (JPG, PNG, WebP)
                         </p>
                       </div>
                     </>
@@ -491,7 +542,7 @@ export default function AddProductPage() {
               <Button type="submit" disabled={isSubmitting} className="w-full">
                 {isSubmitting ? (
                   <>
-                    <Upload className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Creating...
                   </>
                 ) : (
