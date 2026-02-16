@@ -124,11 +124,8 @@ export default function AddProductPage() {
     setIsSubmitting(true);
 
     try {
-      // TODO: Replace with actual API call
-      // await api.products.create(form);
-
-      // Simulate API delay
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const { adminApi } = await import("@/lib/api");
+      await adminApi.products.createProduct(form as any);
 
       toast({
         title: "Product Created",
@@ -136,7 +133,7 @@ export default function AddProductPage() {
       });
 
       router.push("/admin/products");
-    } catch {
+    } catch (error) {
       toast({
         variant: "destructive",
         title: "Error",

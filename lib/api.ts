@@ -140,6 +140,14 @@ export const authApi = {
   },
 
   /**
+   * Resend OTP to email or phone
+   */
+  resendOtp: async (emailOrPhone: string): Promise<ApiResponse<{ message: string }>> => {
+    const response = await apiClient.post(API_ENDPOINTS.auth.resendOtp, { email_or_phone: emailOrPhone });
+    return response.data;
+  },
+
+  /**
    * Request password reset link
    */
   forgotPassword: async (data: ForgotPasswordRequest): Promise<ApiResponse<{ message: string }>> => {
@@ -264,7 +272,7 @@ export const cartApi = {
   /**
    * Get current user's cart
    */
-  getCart: async (): Promise<ApiResponse<Cart>> => {
+  getCart: async (): Promise<ApiResponse<{ cart: Cart }>> => {
     const response = await apiClient.get(API_ENDPOINTS.cart.get);
     return response.data;
   },
@@ -272,7 +280,7 @@ export const cartApi = {
   /**
    * Add item to cart
    */
-  addToCart: async (data: AddToCartRequest): Promise<ApiResponse<Cart>> => {
+  addToCart: async (data: AddToCartRequest): Promise<ApiResponse<{ cart: Cart }>> => {
     const response = await apiClient.post(API_ENDPOINTS.cart.add, data);
     return response.data;
   },
@@ -280,7 +288,7 @@ export const cartApi = {
   /**
    * Update cart item quantity
    */
-  updateCartItem: async (data: UpdateCartRequest): Promise<ApiResponse<Cart>> => {
+  updateCartItem: async (data: UpdateCartRequest): Promise<ApiResponse<{ cart: Cart }>> => {
     const response = await apiClient.put(API_ENDPOINTS.cart.update, data);
     return response.data;
   },
@@ -288,7 +296,7 @@ export const cartApi = {
   /**
    * Remove item from cart
    */
-  removeFromCart: async (itemId: string): Promise<ApiResponse<Cart>> => {
+  removeFromCart: async (itemId: string): Promise<ApiResponse<{ cart: Cart }>> => {
     const response = await apiClient.delete(API_ENDPOINTS.cart.remove(itemId));
     return response.data;
   },
@@ -296,8 +304,16 @@ export const cartApi = {
   /**
    * Clear entire cart
    */
-  clearCart: async (): Promise<ApiResponse<{ message: string }>> => {
+  clearCart: async (): Promise<ApiResponse<{ cart: Cart }>> => {
     const response = await apiClient.delete(API_ENDPOINTS.cart.clear);
+    return response.data;
+  },
+
+  /**
+   * Merge localStorage cart items into backend cart (called on login)
+   */
+  mergeCart: async (items: { productId: string; quantity: number; selectedColor?: string; selectedSize?: string }[]): Promise<ApiResponse<{ cart: Cart }>> => {
+    const response = await apiClient.post(API_ENDPOINTS.cart.merge, { items });
     return response.data;
   },
 };
@@ -421,7 +437,7 @@ export const userApi = {
    * Change user password
    */
   changePassword: async (data: ChangePasswordFormData): Promise<ApiResponse<{ message: string }>> => {
-    const response = await apiClient.put(API_ENDPOINTS.users.changePassword, data);
+    const response = await apiClient.post(API_ENDPOINTS.users.changePassword, data);
     return response.data;
   },
 };
@@ -487,8 +503,8 @@ export const adminApi = {
       return response.data;
     },
 
-    addTracking: async (id: string, trackingId: string): Promise<ApiResponse<Order>> => {
-      const response = await apiClient.put(API_ENDPOINTS.admin.orders.addTracking(id), { trackingId });
+    addTracking: async (id: string, trackingId: string, courier: string): Promise<ApiResponse<Order>> => {
+      const response = await apiClient.put(API_ENDPOINTS.admin.orders.addTracking(id), { trackingId, courier });
       return response.data;
     },
   },

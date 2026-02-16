@@ -245,11 +245,8 @@ export default function AdminOrdersPage() {
 
     setIsSubmitting(true);
     try {
-      // TODO: Replace with actual API call
-      // await api.orders.updateTracking(selectedOrder.id, { trackingId, courier });
-
-      // Simulate API delay
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      const { adminApi } = await import("@/lib/api");
+      await adminApi.orders.updateStatus(selectedOrder.id, "shipped", trackingId, courier);
 
       // Update local state
       setOrders((prev) =>

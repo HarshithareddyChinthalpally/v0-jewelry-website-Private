@@ -39,6 +39,7 @@ export const API_ENDPOINTS = {
     register: "/auth/register",
     login: "/auth/login",
     verifyOtp: "/auth/verify-otp",
+    resendOtp: "/auth/resend-otp",
     forgotPassword: "/auth/forgot-password",
     resetPassword: "/auth/reset-password",
     changePassword: "/auth/change-password",
@@ -60,6 +61,7 @@ export const API_ENDPOINTS = {
     update: "/cart/update",
     remove: (itemId: string) => `/cart/${itemId}`,
     clear: "/cart",
+    merge: "/cart/merge",
   },
   // Order endpoints
   orders: {
@@ -86,7 +88,7 @@ export const API_ENDPOINTS = {
     wishlist: "/users/wishlist",
     addToWishlist: "/users/wishlist/add",
     removeFromWishlist: "/users/wishlist/remove",
-    changePassword: "/users/change-password",
+    changePassword: "/auth/change-password",
   },
   // Admin endpoints
   admin: {

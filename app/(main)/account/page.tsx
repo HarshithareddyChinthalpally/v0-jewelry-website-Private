@@ -10,45 +10,103 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/hooks/use-toast";
+import { userApi } from "@/lib/api";
 
 export default function ProfilePage() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { toast } = useToast();
 
   // Form state
   const [formData, setFormData] = useState({
-    name: user?.name || "",
+    firstName: user?.firstName || "",
+    lastName: user?.lastName || "",
     email: user?.email || "",
     phone: user?.phone || "",
   });
   const [saving, setSaving] = useState(false);
 
-  // Handle form change
+  // Password form state
+  const [passwordData, setPasswordData] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  // Handle profile form change
   const handleChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Handle save
+  // Handle password form change
+  const handlePasswordChange = (field: string, value: string) => {
+    setPasswordData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  // Handle save profile
   const handleSave = async () => {
     setSaving(true);
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await userApi.updateProfile({
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        phone: formData.phone || undefined,
+      });
+      await refreshUser();
       toast({
         title: "Profile updated",
         description: "Your profile has been updated successfully",
       });
-    } catch (error) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Failed to update profile. Please try again.";
       toast({
         title: "Update failed",
-        description: "Failed to update profile. Please try again.",
+        description: message,
         variant: "destructive",
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Handle change password
+  const handleChangePassword = async () => {
+    if (passwordData.newPassword !== passwordData.confirmPassword) {
+      toast({
+        title: "Passwords don't match",
+        description: "New password and confirm password must match.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (passwordData.newPassword.length < 8) {
+      toast({
+        title: "Password too short",
+        description: "Password must be at least 8 characters.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await userApi.changePassword(passwordData);
+      toast({
+        title: "Password changed",
+        description: "Your password has been changed successfully.",
+      });
+      setPasswordData({ currentPassword: "", newPassword: "", confirmPassword: "" });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Failed to change password. Please try again.";
+      toast({
+        title: "Password change failed",
+        description: message,
+        variant: "destructive",
+      });
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -62,12 +120,34 @@ export default function ProfilePage() {
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="name">Full Name</Label>
+              <Label htmlFor="firstName">First Name</Label>
               <Input
-                id="name"
-                value={formData.name}
-                onChange={(e) => handleChange("name", e.target.value)}
-                placeholder="Enter your full name"
+                id="firstName"
+                value={formData.firstName}
+                onChange={(e) => handleChange("firstName", e.target.value)}
+                placeholder="Enter your first name"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="lastName">Last Name</Label>
+              <Input
+                id="lastName"
+                value={formData.lastName}
+                onChange={(e) => handleChange("lastName", e.target.value)}
+                placeholder="Enter your last name"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="email">Email Address</Label>
+              <Input
+                id="email"
+                type="email"
+                value={formData.email}
+                disabled
+                className="bg-muted"
               />
             </div>
             <div className="space-y-2">
@@ -80,17 +160,6 @@ export default function ProfilePage() {
                 placeholder="10-digit mobile number"
               />
             </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="email">Email Address</Label>
-            <Input
-              id="email"
-              type="email"
-              value={formData.email}
-              onChange={(e) => handleChange("email", e.target.value)}
-              placeholder="your@email.com"
-            />
           </div>
 
           <div className="flex justify-end">
@@ -112,6 +181,8 @@ export default function ProfilePage() {
             <Input
               id="currentPassword"
               type="password"
+              value={passwordData.currentPassword}
+              onChange={(e) => handlePasswordChange("currentPassword", e.target.value)}
               placeholder="Enter current password"
             />
           </div>
@@ -121,6 +192,8 @@ export default function ProfilePage() {
               <Input
                 id="newPassword"
                 type="password"
+                value={passwordData.newPassword}
+                onChange={(e) => handlePasswordChange("newPassword", e.target.value)}
                 placeholder="Enter new password"
               />
             </div>
@@ -129,30 +202,20 @@ export default function ProfilePage() {
               <Input
                 id="confirmPassword"
                 type="password"
+                value={passwordData.confirmPassword}
+                onChange={(e) => handlePasswordChange("confirmPassword", e.target.value)}
                 placeholder="Confirm new password"
               />
             </div>
           </div>
           <div className="flex justify-end">
-            <Button variant="outline">Update Password</Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Delete Account */}
-      <Card className="border-destructive/50">
-        <CardHeader>
-          <CardTitle className="font-serif text-destructive">
-            Delete Account
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">
-            Once you delete your account, there is no going back. All your data
-            will be permanently removed.
-          </p>
-          <div className="mt-4">
-            <Button variant="destructive">Delete Account</Button>
+            <Button
+              variant="outline"
+              onClick={handleChangePassword}
+              disabled={changingPassword || !passwordData.currentPassword || !passwordData.newPassword}
+            >
+              {changingPassword ? "Updating..." : "Update Password"}
+            </Button>
           </div>
         </CardContent>
       </Card>

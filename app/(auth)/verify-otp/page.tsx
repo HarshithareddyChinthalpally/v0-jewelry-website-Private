@@ -226,10 +226,7 @@ function VerifyOTPContent() {
 
     setIsLoading(true);
     try {
-      await authApi.login({
-        emailOrPhone: identifier,
-        password: "", // Empty password triggers OTP resend
-      });
+      await authApi.resendOtp(identifier);
 
       toast({
         title: "OTP Sent",

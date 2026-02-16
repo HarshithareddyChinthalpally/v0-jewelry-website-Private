@@ -49,7 +49,7 @@ interface SignupData {
 }
 
 interface VerifyOtpData {
-  email: string;
+  emailOrPhone: string;
   otp: string;
 }
 
@@ -59,7 +59,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   login: (data: LoginData) => Promise<{ requiresOtp: boolean }>;
-  signup: (data: SignupData) => Promise<void>;
+  signup: (data: SignupData) => Promise<{ requiresOtp: boolean; identifier: string }>;
   verifyOtp: (data: VerifyOtpData) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -235,7 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /**
    * Register new user
    */
-  const signup = async (data: SignupData): Promise<void> => {
+  const signup = async (data: SignupData): Promise<{ requiresOtp: boolean; identifier: string }> => {
     const identifier = data.emailOrPhone;
     const isEmail = identifier.includes("@");
     logger.info("AUTH", `Signup attempt - type: ${isEmail ? "email" : "phone"}, name: ${data.firstName} ${data.lastName}`);
@@ -255,11 +255,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       last_name: requestBody.last_name,
     });
 
-    const response = await apiRequest<{ success: boolean; data: { user: User } }>("/auth/register", {
+    const response = await apiRequest<{ success: boolean; data: { user: User; requiresOtp?: boolean; identifier?: string } }>("/auth/register", {
       method: "POST",
       body: JSON.stringify(requestBody),
     });
 
+    if (response.data?.requiresOtp) {
+      logger.info("AUTH", `Signup successful, OTP verification required for: ${identifier}`);
+      return { requiresOtp: true, identifier: response.data.identifier || identifier };
+    }
+
+    // Fallback: auto-login path (no OTP required)
     if (response.success && response.data?.user) {
       const u = response.data.user;
       setUser({
@@ -272,21 +278,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin: false,
         createdAt: u.createdAt,
       });
-      logger.info("AUTH", `Signup successful: ${u.id}`);
-    } else {
-      logger.warn("AUTH", "Signup response missing user data", response);
+      logger.info("AUTH", `Signup successful (auto-login): ${u.id}`);
     }
+
+    return { requiresOtp: false, identifier };
   };
 
   /**
    * Verify OTP for two-factor authentication
    */
   const verifyOtp = async (data: VerifyOtpData): Promise<void> => {
-    logger.info("AUTH", `OTP verification attempt for: ${data.email}`);
+    logger.info("AUTH", `OTP verification attempt for: ${data.emailOrPhone}`);
     const response = await apiRequest<{ success: boolean; data: { user: User } }>("/auth/verify-otp", {
       method: "POST",
       body: JSON.stringify({
-        email_or_phone: data.email,
+        email_or_phone: data.emailOrPhone,
         otp: data.otp,
       }),
     });

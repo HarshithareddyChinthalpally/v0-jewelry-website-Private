@@ -70,9 +70,9 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
         setProduct(data);
 
         // Fetch related products
-        if (data.categoryName) {
+        if (data.categoryId) {
           const related = await api.products.getAll({
-            category: data.categoryName,
+            category: data.categoryId,
             limit: 4,
           });
           setRelatedProducts(related.filter((p: Product) => p.id !== id));

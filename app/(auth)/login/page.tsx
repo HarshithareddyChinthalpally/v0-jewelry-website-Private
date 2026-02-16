@@ -160,18 +160,26 @@ export default function AuthPage() {
 
     setIsLoading(true);
     try {
-      await signup({
+      const result = await signup({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         emailOrPhone: emailOrPhone.trim(),
         password,
       });
 
-      toast({
-        title: "Account Created!",
-        description: "Welcome to VivoJewels. You are now logged in.",
-      });
-      router.push("/");
+      if (result.requiresOtp) {
+        toast({
+          title: "Verification Required",
+          description: "Please enter the OTP sent to your email/phone.",
+        });
+        router.push(`/verify-otp?identifier=${encodeURIComponent(result.identifier)}`);
+      } else {
+        toast({
+          title: "Account Created!",
+          description: "Welcome to VivoJewels. You are now logged in.",
+        });
+        router.push("/");
+      }
     } catch (error) {
       toast({
         variant: "destructive",
