@@ -2,15 +2,16 @@
 
 /**
  * Products Listing Page
- * Displays all products with filtering and sorting capabilities
- * Supports category filtering via URL search params
+ * Displays all products with filtering, sorting, and search capabilities
+ * Supports category filtering and search via URL search params
  */
 
-import { useState, useEffect, useMemo, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useState, useEffect, useMemo, useRef, useCallback, Suspense } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { ProductGrid } from "@/components/product/product-grid";
 import { ProductFilters } from "@/components/product/product-filters";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import {
   Select,
@@ -20,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SlidersHorizontal, Grid3X3, Grid2X2 } from "lucide-react";
+import { SlidersHorizontal, Grid3X3, Grid2X2, Search, Loader2, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { CATEGORIES, SORT_OPTIONS } from "@/lib/constants";
 import type { Product, Category, SortOption } from "@/lib/types";
@@ -28,40 +29,68 @@ import type { Product, Category, SortOption } from "@/lib/types";
 /** Products page content with search params */
 function ProductsContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const categoryParam = searchParams.get("category");
+  const searchParam = searchParams.get("search");
 
   // State management
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filtering, setFiltering] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | "all">(
     (categoryParam as Category) || "all",
   );
   const [sortBy, setSortBy] = useState<SortOption>("newest");
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 10000]);
+  const [searchQuery, setSearchQuery] = useState(searchParam || "");
+  const [activeSearch, setActiveSearch] = useState(searchParam || "");
   const [gridCols, setGridCols] = useState<2 | 3>(3);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  // Fetch products on mount
-  useEffect(() => {
-    const fetchProducts = async () => {
-      setLoading(true);
-      try {
-        const data = await api.products.getAll({
-          category: selectedCategory === "all" ? undefined : selectedCategory,
-          sortBy,
-          minPrice: priceRange[0],
-          maxPrice: priceRange[1],
-        });
-        setProducts(data);
-      } catch (error) {
-        console.error("Failed to fetch products:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
+  // Track request to avoid race conditions
+  const requestRef = useRef(0);
+  const searchTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-    fetchProducts();
-  }, [selectedCategory, sortBy, priceRange]);
+  // Fetch products when filters change
+  const fetchProducts = useCallback(async (isInitial: boolean = false) => {
+    const currentRequest = ++requestRef.current;
+
+    // Show skeleton on initial load, subtle indicator on filter changes
+    if (isInitial) {
+      setLoading(true);
+    } else {
+      setFiltering(true);
+    }
+
+    try {
+      const isDefaultRange = priceRange[0] === 0 && priceRange[1] === 10000;
+      const data = await api.products.getAll({
+        category: selectedCategory === "all" ? undefined : selectedCategory,
+        sortBy,
+        minPrice: isDefaultRange ? undefined : priceRange[0],
+        maxPrice: isDefaultRange ? undefined : priceRange[1],
+        search: activeSearch || undefined,
+        limit: 48,
+      });
+      // Only update if this is still the latest request
+      if (currentRequest === requestRef.current) {
+        setProducts(data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch products:", error);
+    } finally {
+      if (currentRequest === requestRef.current) {
+        setLoading(false);
+        setFiltering(false);
+      }
+    }
+  }, [selectedCategory, sortBy, priceRange, activeSearch]);
+
+  // Initial fetch + re-fetch on filter changes
+  useEffect(() => {
+    const isInitial = products.length === 0;
+    fetchProducts(isInitial);
+  }, [fetchProducts]);
 
   // Update category when URL param changes
   useEffect(() => {
@@ -69,6 +98,42 @@ function ProductsContent() {
       setSelectedCategory(categoryParam as Category);
     }
   }, [categoryParam]);
+
+  // Update search when URL param changes
+  useEffect(() => {
+    if (searchParam) {
+      setSearchQuery(searchParam);
+      setActiveSearch(searchParam);
+    }
+  }, [searchParam]);
+
+  // Handle search submit
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    setActiveSearch(searchQuery.trim());
+  };
+
+  // Handle search input with debounce
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      setActiveSearch(value.trim());
+    }, 500);
+  };
+
+  // Clear search
+  const clearSearch = () => {
+    setSearchQuery("");
+    setActiveSearch("");
+    // Remove search param from URL
+    if (searchParam) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("search");
+      const newUrl = params.toString() ? `/products?${params}` : "/products";
+      router.replace(newUrl);
+    }
+  };
 
   // Get current category info
   const currentCategory = useMemo(() => {
@@ -92,12 +157,18 @@ function ProductsContent() {
       <div className="border-b border-border bg-card">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
           <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-            {currentCategory ? currentCategory.name : "All Jewelry"}
+            {activeSearch
+              ? `Search: "${activeSearch}"`
+              : currentCategory
+                ? currentCategory.name
+                : "All Jewelry"}
           </h1>
           <p className="mt-2 text-muted-foreground">
-            {currentCategory
-              ? currentCategory.description
-              : "Explore our complete collection of handcrafted Indian jewelry"}
+            {activeSearch
+              ? `Showing results for "${activeSearch}"`
+              : currentCategory
+                ? currentCategory.description
+                : "Explore our complete collection of handcrafted Indian jewelry"}
           </p>
         </div>
       </div>
@@ -112,72 +183,99 @@ function ProductsContent() {
           {/* Main Content */}
           <div className="flex-1">
             {/* Toolbar */}
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                {/* Mobile Filter Button */}
-                <Sheet
-                  open={mobileFiltersOpen}
-                  onOpenChange={setMobileFiltersOpen}
-                >
-                  <SheetTrigger asChild>
+            <div className="mb-6 flex flex-col gap-4">
+              {/* Search Bar */}
+              <form onSubmit={handleSearch} className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  placeholder="Search products by name..."
+                  value={searchQuery}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  className="pl-9 pr-9"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </form>
+
+              {/* Filter controls row */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  {/* Mobile Filter Button */}
+                  <Sheet
+                    open={mobileFiltersOpen}
+                    onOpenChange={setMobileFiltersOpen}
+                  >
+                    <SheetTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="lg:hidden bg-transparent"
+                      >
+                        <SlidersHorizontal className="mr-2 h-4 w-4" />
+                        Filters
+                      </Button>
+                    </SheetTrigger>
+                    <SheetContent side="left" className="w-80 overflow-y-auto">
+                      <div className="py-4">{filterContent}</div>
+                    </SheetContent>
+                  </Sheet>
+
+                  {/* Results Count */}
+                  <span className="text-sm text-muted-foreground">
+                    {loading ? "Loading..." : `${products.length} products`}
+                    {filtering && (
+                      <Loader2 className="ml-2 inline h-3 w-3 animate-spin" />
+                    )}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  {/* Sort Dropdown */}
+                  <Select
+                    value={sortBy}
+                    onValueChange={(value) => setSortBy(value as SortOption)}
+                  >
+                    <SelectTrigger className="w-40">
+                      <SelectValue placeholder="Sort by" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SORT_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  {/* Grid Toggle (Desktop) */}
+                  <div className="hidden items-center gap-1 sm:flex">
                     <Button
-                      variant="outline"
-                      size="sm"
-                      className="lg:hidden bg-transparent"
+                      variant={gridCols === 2 ? "secondary" : "ghost"}
+                      size="icon"
+                      className="h-9 w-9"
+                      onClick={() => setGridCols(2)}
+                      aria-label="Show 2 columns"
                     >
-                      <SlidersHorizontal className="mr-2 h-4 w-4" />
-                      Filters
+                      <Grid2X2 className="h-4 w-4" />
                     </Button>
-                  </SheetTrigger>
-                  <SheetContent side="left" className="w-80 overflow-y-auto">
-                    <div className="py-4">{filterContent}</div>
-                  </SheetContent>
-                </Sheet>
-
-                {/* Results Count */}
-                <span className="text-sm text-muted-foreground">
-                  {loading ? "Loading..." : `${products.length} products`}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                {/* Sort Dropdown */}
-                <Select
-                  value={sortBy}
-                  onValueChange={(value) => setSortBy(value as SortOption)}
-                >
-                  <SelectTrigger className="w-40">
-                    <SelectValue placeholder="Sort by" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SORT_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                {/* Grid Toggle (Desktop) */}
-                <div className="hidden items-center gap-1 sm:flex">
-                  <Button
-                    variant={gridCols === 2 ? "secondary" : "ghost"}
-                    size="icon"
-                    className="h-9 w-9"
-                    onClick={() => setGridCols(2)}
-                    aria-label="Show 2 columns"
-                  >
-                    <Grid2X2 className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant={gridCols === 3 ? "secondary" : "ghost"}
-                    size="icon"
-                    className="h-9 w-9"
-                    onClick={() => setGridCols(3)}
-                    aria-label="Show 3 columns"
-                  >
-                    <Grid3X3 className="h-4 w-4" />
-                  </Button>
+                    <Button
+                      variant={gridCols === 3 ? "secondary" : "ghost"}
+                      size="icon"
+                      className="h-9 w-9"
+                      onClick={() => setGridCols(3)}
+                      aria-label="Show 3 columns"
+                    >
+                      <Grid3X3 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -194,7 +292,9 @@ function ProductsContent() {
                 ))}
               </div>
             ) : products.length > 0 ? (
-              <ProductGrid products={products} columns={gridCols} />
+              <div className={filtering ? "opacity-60 transition-opacity" : ""}>
+                <ProductGrid products={products} columns={gridCols} />
+              </div>
             ) : (
               <div className="py-16 text-center">
                 <p className="text-lg text-muted-foreground">
@@ -206,6 +306,7 @@ function ProductsContent() {
                   onClick={() => {
                     setSelectedCategory("all");
                     setPriceRange([0, 10000]);
+                    clearSearch();
                   }}
                 >
                   Clear Filters

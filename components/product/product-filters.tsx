@@ -5,6 +5,7 @@
  * Sidebar filters for category and price range filtering
  */
 
+import { useState } from "react";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Slider } from "@/components/ui/slider";
@@ -20,7 +21,7 @@ interface ProductFiltersProps {
   onCategoryChange: (category: Category | "all") => void;
   /** Current price range [min, max] */
   priceRange: [number, number];
-  /** Callback when price range changes */
+  /** Callback when price range changes (fires on slider release) */
   onPriceRangeChange: (range: [number, number]) => void;
 }
 
@@ -33,6 +34,8 @@ export function ProductFilters({
   priceRange,
   onPriceRangeChange,
 }: ProductFiltersProps) {
+  // Local display value updates during drag, committed value fires API call
+  const [localRange, setLocalRange] = useState<[number, number]>(priceRange);
   return (
     <div className="space-y-6">
       {/* Category Filter */}
@@ -80,8 +83,11 @@ export function ProductFilters({
         </h3>
         <div className="space-y-4">
           <Slider
-            value={priceRange}
+            value={localRange}
             onValueChange={(value) =>
+              setLocalRange(value as [number, number])
+            }
+            onValueCommit={(value) =>
               onPriceRangeChange(value as [number, number])
             }
             min={0}
@@ -90,8 +96,8 @@ export function ProductFilters({
             className="w-full"
           />
           <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>{formatPrice(priceRange[0])}</span>
-            <span>{formatPrice(priceRange[1])}</span>
+            <span>{formatPrice(localRange[0])}</span>
+            <span>{formatPrice(localRange[1])}</span>
           </div>
         </div>
       </div>

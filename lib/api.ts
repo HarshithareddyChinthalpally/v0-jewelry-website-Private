@@ -569,12 +569,23 @@ export const api = {
       sortBy?: string;
       minPrice?: number;
       maxPrice?: number;
+      search?: string;
       limit?: number;
     }): Promise<Product[]> => {
       try {
+        // If there's a search query, use the search endpoint
+        if (filters?.search) {
+          const params = new URLSearchParams();
+          params.append("q", filters.search);
+          params.append("page", "1");
+          params.append("page_size", (filters?.limit || 48).toString());
+          const response = await apiClient.get(`${API_ENDPOINTS.products.search}?${params}`);
+          return response.data?.data?.products || [];
+        }
+
         const params = new URLSearchParams();
         params.append("page", "1");
-        params.append("page_size", (filters?.limit || 12).toString());
+        params.append("page_size", (filters?.limit || 48).toString());
 
         if (filters?.category) params.append("category_id", filters.category);
         if (filters?.minPrice !== undefined) params.append("min_price", filters.minPrice.toString());
