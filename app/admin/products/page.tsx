@@ -5,7 +5,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -16,6 +16,7 @@ import {
   Trash2,
   Eye,
   Package,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,68 +46,21 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { formatPrice } from "@/lib/helpers";
 import { PRODUCT_CATEGORIES } from "@/lib/constants";
+import { useToast } from "@/hooks/use-toast";
 
-/** Mock products data */
-const mockProducts = [
-  {
-    id: "1",
-    name: "Traditional Gold Plated Jhumka Earrings",
-    image:
-      "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=100&h=100&fit=crop",
-    category: "Earrings",
-    price: 1999,
-    discountedPrice: 1499,
-    stock: 15,
-    status: "active",
-  },
-  {
-    id: "2",
-    name: "Kundan Choker Necklace Set",
-    image:
-      "https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=100&h=100&fit=crop",
-    category: "Necklaces",
-    price: 3999,
-    discountedPrice: 2999,
-    stock: 8,
-    status: "active",
-  },
-  {
-    id: "3",
-    name: "Pearl Drop Earrings",
-    image:
-      "https://images.unsplash.com/photo-1630019852942-f89202989a59?w=100&h=100&fit=crop",
-    category: "Earrings",
-    price: 1299,
-    discountedPrice: 899,
-    stock: 25,
-    status: "active",
-  },
-  {
-    id: "4",
-    name: "Antique Gold Bangle Set",
-    image:
-      "https://images.unsplash.com/photo-1611652022419-a9419f74343d?w=100&h=100&fit=crop",
-    category: "Bangles",
-    price: 2499,
-    discountedPrice: 1799,
-    stock: 3,
-    status: "low-stock",
-  },
-  {
-    id: "5",
-    name: "Temple Design Statement Ring",
-    image:
-      "https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=100&h=100&fit=crop",
-    category: "Rings",
-    price: 999,
-    discountedPrice: 699,
-    stock: 0,
-    status: "out-of-stock",
-  },
-];
+interface ProductItem {
+  id: string;
+  name: string;
+  slug: string;
+  images: string[];
+  categoryName: string;
+  price: number;
+  discountedPrice?: number | null;
+  stock: number;
+}
 
-/** Get status badge variant */
-function getStatusBadge(status: string, stock: number) {
+/** Get status badge based on stock */
+function getStatusBadge(stock: number) {
   if (stock === 0) {
     return <Badge variant="destructive">Out of Stock</Badge>;
   }
@@ -117,11 +71,67 @@ function getStatusBadge(status: string, stock: number) {
 }
 
 export default function AdminProductsPage() {
+  const { toast } = useToast();
+  const [products, setProducts] = useState<ProductItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
 
-  // Filter products
-  const filteredProducts = mockProducts.filter((product) => {
+  const fetchProducts = useCallback(async () => {
+    try {
+      setLoading(true);
+      const { adminApi } = await import("@/lib/api");
+      const res = await adminApi.products.getProducts(1, 100);
+      const data = res?.data as any;
+      const list = data?.products ?? [];
+      setProducts(
+        list.map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          slug: p.slug || "",
+          images: p.images ?? [],
+          categoryName: p.categoryName || p.category_name || "",
+          price: p.price ?? 0,
+          discountedPrice: p.discountedPrice ?? p.discounted_price ?? null,
+          stock: p.stock ?? 0,
+        }))
+      );
+      setTotal(data?.total ?? list.length);
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to load products.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
+
+  const handleDelete = async (productId: string, productName: string) => {
+    if (!confirm(`Delete "${productName}"? This cannot be undone.`)) return;
+
+    try {
+      const { adminApi } = await import("@/lib/api");
+      await adminApi.products.deleteProduct(productId);
+      toast({ title: "Deleted", description: `${productName} has been deleted.` });
+      fetchProducts();
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to delete product.",
+      });
+    }
+  };
+
+  // Client-side filter
+  const filteredProducts = products.filter((product) => {
     const matchesSearch = product.name
       .toLowerCase()
       .includes(searchQuery.toLowerCase());
@@ -171,7 +181,7 @@ export default function AdminProductsPage() {
               <SelectContent>
                 <SelectItem value="all">All Categories</SelectItem>
                 {PRODUCT_CATEGORIES.map((category) => (
-                  <SelectItem key={category.id} value={category.slug}>
+                  <SelectItem key={category.id} value={category.name}>
                     {category.name}
                   </SelectItem>
                 ))}
@@ -184,109 +194,121 @@ export default function AdminProductsPage() {
       {/* Products table */}
       <Card>
         <CardContent className="p-0 overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[80px]">Image</TableHead>
-                <TableHead>Product</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead className="text-right">Price</TableHead>
-                <TableHead className="text-right">Stock</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-[70px]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredProducts.length === 0 ? (
+          {loading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={7} className="h-32 text-center">
-                    <div className="flex flex-col items-center gap-2">
-                      <Package className="h-8 w-8 text-muted-foreground" />
-                      <p className="text-muted-foreground">No products found</p>
-                    </div>
-                  </TableCell>
+                  <TableHead className="w-[80px]">Image</TableHead>
+                  <TableHead>Product</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead className="text-right">Price</TableHead>
+                  <TableHead className="text-right">Stock</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-[70px]">Actions</TableHead>
                 </TableRow>
-              ) : (
-                filteredProducts.map((product) => (
-                  <TableRow key={product.id}>
-                    <TableCell>
-                      <div className="relative h-12 w-12 overflow-hidden rounded-lg border border-border">
-                        <Image
-                          src={product.images?.[0] || "/placeholder.svg"}
-                          alt={product.name}
-                          fill
-                          className="object-cover"
-                        />
+              </TableHeader>
+              <TableBody>
+                {filteredProducts.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="h-32 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <Package className="h-8 w-8 text-muted-foreground" />
+                        <p className="text-muted-foreground">No products found</p>
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <p className="font-medium text-foreground line-clamp-1">
-                        {product.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        ID: {product.id}
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{product.categoryName}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <p className="font-medium text-foreground">
-                        {formatPrice(product.discountedPrice)}
-                      </p>
-                      {product.discountedPrice < product.price && (
-                        <p className="text-xs text-muted-foreground line-through">
-                          {formatPrice(product.price)}
-                        </p>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {product.stock}
-                    </TableCell>
-                    <TableCell>
-                      {getStatusBadge(product.status, product.stock)}
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
-                            <MoreHorizontal className="h-4 w-4" />
-                            <span className="sr-only">Actions</span>
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem asChild>
-                            <Link href={`/products/${product.id}`}>
-                              <Eye className="mr-2 h-4 w-4" />
-                              View
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem asChild>
-                            <Link href={`/admin/products/${product.id}/edit`}>
-                              <Pencil className="mr-2 h-4 w-4" />
-                              Edit
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem className="text-destructive">
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                ) : (
+                  filteredProducts.map((product) => (
+                    <TableRow key={product.id}>
+                      <TableCell>
+                        <div className="relative h-12 w-12 overflow-hidden rounded-lg border border-border">
+                          <Image
+                            src={product.images?.[0] || "/placeholder.svg"}
+                            alt={product.name}
+                            fill
+                            className="object-cover"
+                          />
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <p className="font-medium text-foreground line-clamp-1">
+                          {product.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          ID: {product.id.slice(0, 8)}...
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{product.categoryName}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <p className="font-medium text-foreground">
+                          {formatPrice(product.discountedPrice ?? product.price)}
+                        </p>
+                        {product.discountedPrice != null &&
+                          product.discountedPrice < product.price && (
+                            <p className="text-xs text-muted-foreground line-through">
+                              {formatPrice(product.price)}
+                            </p>
+                          )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {product.stock}
+                      </TableCell>
+                      <TableCell>
+                        {getStatusBadge(product.stock)}
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon">
+                              <MoreHorizontal className="h-4 w-4" />
+                              <span className="sr-only">Actions</span>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem asChild>
+                              <Link href={`/products/${product.slug || product.id}`}>
+                                <Eye className="mr-2 h-4 w-4" />
+                                View
+                              </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem asChild>
+                              <Link href={`/admin/products/${product.id}/edit`}>
+                                <Pencil className="mr-2 h-4 w-4" />
+                                Edit
+                              </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-destructive"
+                              onClick={() => handleDelete(product.id, product.name)}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
 
       {/* Products count */}
-      <p className="text-sm text-muted-foreground">
-        Showing {filteredProducts.length} of {mockProducts.length} products
-      </p>
+      {!loading && (
+        <p className="text-sm text-muted-foreground">
+          Showing {filteredProducts.length} of {total} products
+        </p>
+      )}
     </div>
   );
 }

@@ -1,12 +1,11 @@
 /**
  * Admin Customers Page
- * List all customers with order history and contact details
- * Useful for customer support and marketing
+ * List all customers with contact details and order history
  */
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Search,
   MoreHorizontal,
@@ -14,10 +13,9 @@ import {
   Phone,
   Eye,
   ShoppingBag,
-  Calendar,
   Users,
-  UserCheck,
-  TrendingUp,
+  Loader2,
+  Calendar,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,7 +32,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -46,233 +43,28 @@ import {
 } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatPrice, formatDate } from "@/lib/helpers";
+import { useToast } from "@/hooks/use-toast";
 
-/** Customer type */
-interface Customer {
+interface CustomerItem {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   phone: string;
-  totalOrders: number;
-  totalSpent: number;
-  lastOrderDate: string;
-  joinedDate: string;
-  status: "active" | "inactive";
-  recentOrders: {
-    id: string;
-    date: string;
-    total: number;
-    status: string;
-  }[];
+  isVerified: boolean;
+  isAdmin: boolean;
+  createdAt: string;
 }
 
-/** Mock customers data */
-const mockCustomers: Customer[] = [
-  {
-    id: "CUST001",
-    name: "Priya Sharma",
-    email: "priya@example.com",
-    phone: "9876543210",
-    totalOrders: 8,
-    totalSpent: 24999,
-    lastOrderDate: "2024-01-28T10:30:00Z",
-    joinedDate: "2023-06-15T00:00:00Z",
-    status: "active",
-    recentOrders: [
-      {
-        id: "VJ12345",
-        date: "2024-01-28T10:30:00Z",
-        total: 2999,
-        status: "delivered",
-      },
-      {
-        id: "VJ12300",
-        date: "2024-01-15T14:20:00Z",
-        total: 4599,
-        status: "delivered",
-      },
-      {
-        id: "VJ12250",
-        date: "2024-01-02T09:15:00Z",
-        total: 1499,
-        status: "delivered",
-      },
-    ],
-  },
-  {
-    id: "CUST002",
-    name: "Anita Patel",
-    email: "anita@example.com",
-    phone: "9876543211",
-    totalOrders: 5,
-    totalSpent: 15499,
-    lastOrderDate: "2024-01-27T15:45:00Z",
-    joinedDate: "2023-08-20T00:00:00Z",
-    status: "active",
-    recentOrders: [
-      {
-        id: "VJ12344",
-        date: "2024-01-27T15:45:00Z",
-        total: 1499,
-        status: "shipped",
-      },
-      {
-        id: "VJ12290",
-        date: "2024-01-10T11:30:00Z",
-        total: 3999,
-        status: "delivered",
-      },
-    ],
-  },
-  {
-    id: "CUST003",
-    name: "Meera Singh",
-    email: "meera@example.com",
-    phone: "9876543212",
-    totalOrders: 12,
-    totalSpent: 45999,
-    lastOrderDate: "2024-01-27T09:20:00Z",
-    joinedDate: "2023-03-10T00:00:00Z",
-    status: "active",
-    recentOrders: [
-      {
-        id: "VJ12343",
-        date: "2024-01-27T09:20:00Z",
-        total: 4599,
-        status: "processing",
-      },
-      {
-        id: "VJ12280",
-        date: "2024-01-08T16:45:00Z",
-        total: 2999,
-        status: "delivered",
-      },
-      {
-        id: "VJ12220",
-        date: "2023-12-25T10:00:00Z",
-        total: 5999,
-        status: "delivered",
-      },
-    ],
-  },
-  {
-    id: "CUST004",
-    name: "Kavita Reddy",
-    email: "kavita@example.com",
-    phone: "9876543213",
-    totalOrders: 2,
-    totalSpent: 2499,
-    lastOrderDate: "2024-01-26T18:00:00Z",
-    joinedDate: "2024-01-15T00:00:00Z",
-    status: "active",
-    recentOrders: [
-      {
-        id: "VJ12342",
-        date: "2024-01-26T18:00:00Z",
-        total: 899,
-        status: "pending",
-      },
-      {
-        id: "VJ12320",
-        date: "2024-01-18T12:30:00Z",
-        total: 1600,
-        status: "delivered",
-      },
-    ],
-  },
-  {
-    id: "CUST005",
-    name: "Sunita Gupta",
-    email: "sunita@example.com",
-    phone: "9876543214",
-    totalOrders: 6,
-    totalSpent: 18999,
-    lastOrderDate: "2024-01-25T12:15:00Z",
-    joinedDate: "2023-09-05T00:00:00Z",
-    status: "active",
-    recentOrders: [
-      {
-        id: "VJ12341",
-        date: "2024-01-25T12:15:00Z",
-        total: 3299,
-        status: "delivered",
-      },
-      {
-        id: "VJ12270",
-        date: "2024-01-05T08:45:00Z",
-        total: 2199,
-        status: "delivered",
-      },
-    ],
-  },
-  {
-    id: "CUST006",
-    name: "Neha Verma",
-    email: "neha@example.com",
-    phone: "9876543215",
-    totalOrders: 3,
-    totalSpent: 5299,
-    lastOrderDate: "2024-01-24T08:30:00Z",
-    joinedDate: "2023-11-20T00:00:00Z",
-    status: "inactive",
-    recentOrders: [
-      {
-        id: "VJ12340",
-        date: "2024-01-24T08:30:00Z",
-        total: 1799,
-        status: "cancelled",
-      },
-      {
-        id: "VJ12260",
-        date: "2024-01-03T14:00:00Z",
-        total: 2500,
-        status: "delivered",
-      },
-    ],
-  },
-  {
-    id: "CUST007",
-    name: "Deepika Nair",
-    email: "deepika@example.com",
-    phone: "9876543216",
-    totalOrders: 15,
-    totalSpent: 62999,
-    lastOrderDate: "2024-01-20T11:00:00Z",
-    joinedDate: "2023-01-08T00:00:00Z",
-    status: "active",
-    recentOrders: [
-      {
-        id: "VJ12330",
-        date: "2024-01-20T11:00:00Z",
-        total: 7999,
-        status: "delivered",
-      },
-      {
-        id: "VJ12240",
-        date: "2023-12-28T09:30:00Z",
-        total: 4599,
-        status: "delivered",
-      },
-      {
-        id: "VJ12180",
-        date: "2023-12-15T15:20:00Z",
-        total: 3299,
-        status: "delivered",
-      },
-    ],
-  },
-];
-
-/** Get status badge variant */
-function getStatusBadge(status: Customer["status"]) {
-  switch (status) {
-    case "active":
-      return { variant: "default" as const, label: "Active" };
-    case "inactive":
-      return { variant: "secondary" as const, label: "Inactive" };
-    default:
-      return { variant: "outline" as const, label: status };
-  }
+interface CustomerDetail {
+  customer: CustomerItem;
+  recentOrders: {
+    id: string;
+    total: number;
+    status: string;
+    createdAt: string;
+  }[];
+  totalOrders: number;
 }
 
 /** Get order status badge */
@@ -284,6 +76,8 @@ function getOrderStatusBadge(status: string) {
       return { variant: "secondary" as const, label: "Shipped" };
     case "processing":
       return { variant: "outline" as const, label: "Processing" };
+    case "confirmed":
+      return { variant: "outline" as const, label: "Confirmed" };
     case "pending":
       return { variant: "outline" as const, label: "Pending" };
     case "cancelled":
@@ -294,35 +88,97 @@ function getOrderStatusBadge(status: string) {
 }
 
 export default function AdminCustomersPage() {
+  const { toast } = useToast();
+  const [customers, setCustomers] = useState<CustomerItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(
-    null,
-  );
-  const [detailsOpen, setDetailsOpen] = useState(false);
 
-  // Filter customers
-  const filteredCustomers = mockCustomers.filter((customer) => {
-    const matchesSearch =
-      customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      customer.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      customer.phone.includes(searchQuery);
-    return matchesSearch;
+  const [selectedDetail, setSelectedDetail] = useState<CustomerDetail | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  const fetchCustomers = useCallback(async () => {
+    try {
+      setLoading(true);
+      const { adminApi } = await import("@/lib/api");
+      const res = await adminApi.users.getUsers(1, 100);
+      const data = res?.data as any;
+      const list = data?.customers ?? data?.users ?? [];
+      setCustomers(
+        list.map((u: any) => ({
+          id: u.id,
+          firstName: u.firstName || u.first_name || "",
+          lastName: u.lastName || u.last_name || "",
+          email: u.email || "",
+          phone: u.phone || "",
+          isVerified: u.isVerified ?? u.is_verified ?? false,
+          isAdmin: u.isAdmin ?? u.is_admin ?? false,
+          createdAt: u.createdAt || u.created_at || "",
+        }))
+      );
+      setTotal(data?.total ?? list.length);
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to load customers.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchCustomers();
+  }, [fetchCustomers]);
+
+  /** View customer details (fetches orders from detail endpoint) */
+  const viewCustomerDetails = async (customer: CustomerItem) => {
+    setDetailLoading(true);
+    setDetailsOpen(true);
+    setSelectedDetail(null);
+
+    try {
+      const { adminApi } = await import("@/lib/api");
+      const res = await adminApi.users.getUser(customer.id);
+      const data = res?.data as any;
+      const orders = (data?.recent_orders ?? data?.recentOrders ?? []).map((o: any) => ({
+        id: o.id,
+        total: o.total ?? 0,
+        status: o.status ?? "pending",
+        createdAt: o.createdAt || o.created_at || "",
+      }));
+      setSelectedDetail({
+        customer,
+        recentOrders: orders,
+        totalOrders: data?.total_orders ?? data?.totalOrders ?? orders.length,
+      });
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to load customer details.",
+      });
+      setDetailsOpen(false);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  // Client-side search filter
+  const filteredCustomers = customers.filter((c) => {
+    const fullName = `${c.firstName} ${c.lastName}`.toLowerCase();
+    const q = searchQuery.toLowerCase();
+    return (
+      fullName.includes(q) ||
+      c.email.toLowerCase().includes(q) ||
+      c.phone.includes(searchQuery)
+    );
   });
 
-  // Calculate stats
-  const totalCustomers = mockCustomers.length;
-  const activeCustomers = mockCustomers.filter(
-    (c) => c.status === "active",
-  ).length;
-  const totalRevenue = mockCustomers.reduce((sum, c) => sum + c.totalSpent, 0);
-  const avgOrderValue =
-    totalRevenue / mockCustomers.reduce((sum, c) => sum + c.totalOrders, 0);
-
-  /** View customer details */
-  const viewCustomerDetails = (customer: Customer) => {
-    setSelectedCustomer(customer);
-    setDetailsOpen(true);
-  };
+  // Filter out admin users for display
+  const nonAdminCustomers = filteredCustomers.filter((c) => !c.isAdmin);
 
   return (
     <div className="space-y-6">
@@ -337,7 +193,7 @@ export default function AdminCustomersPage() {
       </div>
 
       {/* Stats cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -345,7 +201,7 @@ export default function AdminCustomersPage() {
                 <Users className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <p className="text-2xl font-semibold">{totalCustomers}</p>
+                <p className="text-2xl font-semibold">{total}</p>
                 <p className="text-xs text-muted-foreground">Total Customers</p>
               </div>
             </div>
@@ -355,43 +211,13 @@ export default function AdminCustomersPage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-green-500/10">
-                <UserCheck className="h-5 w-5 text-green-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-semibold">{activeCustomers}</p>
-                <p className="text-xs text-muted-foreground">
-                  Active Customers
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/10">
-                <TrendingUp className="h-5 w-5 text-blue-600" />
+                <ShoppingBag className="h-5 w-5 text-green-600" />
               </div>
               <div>
                 <p className="text-2xl font-semibold">
-                  {formatPrice(totalRevenue)}
+                  {customers.filter((c) => c.isVerified && !c.isAdmin).length}
                 </p>
-                <p className="text-xs text-muted-foreground">Total Revenue</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-orange-500/10">
-                <ShoppingBag className="h-5 w-5 text-orange-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-semibold">
-                  {formatPrice(Math.round(avgOrderValue))}
-                </p>
-                <p className="text-xs text-muted-foreground">Avg Order Value</p>
+                <p className="text-xs text-muted-foreground">Verified Customers</p>
               </div>
             </div>
           </CardContent>
@@ -413,80 +239,82 @@ export default function AdminCustomersPage() {
 
       {/* Customers table */}
       <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Customer</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead className="text-center">Orders</TableHead>
-                <TableHead className="text-right">Total Spent</TableHead>
-                <TableHead>Last Order</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-[70px]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredCustomers.length === 0 ? (
+        <CardContent className="p-0 overflow-x-auto">
+          {loading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={7} className="h-24 text-center">
-                    No customers found.
-                  </TableCell>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Contact</TableHead>
+                  <TableHead>Joined</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-[70px]">Actions</TableHead>
                 </TableRow>
-              ) : (
-                filteredCustomers.map((customer) => {
-                  const status = getStatusBadge(customer.status);
-                  return (
+              </TableHeader>
+              <TableBody>
+                {nonAdminCustomers.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="h-32 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <Users className="h-8 w-8 text-muted-foreground" />
+                        <p className="text-muted-foreground">No customers found</p>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  nonAdminCustomers.map((customer) => (
                     <TableRow key={customer.id}>
                       <TableCell>
                         <div>
-                          <p className="font-medium">{customer.name}</p>
+                          <p className="font-medium">
+                            {customer.firstName} {customer.lastName}
+                          </p>
                           <p className="text-xs text-muted-foreground">
-                            Since {formatDate(customer.joinedDate)}
+                            ID: {customer.id.slice(0, 8)}...
                           </p>
                         </div>
                       </TableCell>
                       <TableCell>
                         <div className="space-y-1">
-                          <div className="flex items-center gap-1.5 text-sm">
-                            <Mail className="h-3 w-3 text-muted-foreground" />
-                            <span className="text-muted-foreground">
-                              {customer.email}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-sm">
-                            <Phone className="h-3 w-3 text-muted-foreground" />
-                            <span className="text-muted-foreground">
-                              {customer.phone}
-                            </span>
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <span className="font-medium">
-                          {customer.totalOrders}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right font-medium">
-                        {formatPrice(customer.totalSpent)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                          <Calendar className="h-3 w-3" />
-                          {formatDate(customer.lastOrderDate)}
+                          {customer.email && (
+                            <div className="flex items-center gap-1.5 text-sm">
+                              <Mail className="h-3 w-3 text-muted-foreground" />
+                              <span className="text-muted-foreground">
+                                {customer.email}
+                              </span>
+                            </div>
+                          )}
+                          {customer.phone && (
+                            <div className="flex items-center gap-1.5 text-sm">
+                              <Phone className="h-3 w-3 text-muted-foreground" />
+                              <span className="text-muted-foreground">
+                                {customer.phone}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={status.variant}>{status.label}</Badge>
+                        {customer.createdAt && (
+                          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                            <Calendar className="h-3 w-3" />
+                            {formatDate(customer.createdAt)}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={customer.isVerified ? "default" : "secondary"}>
+                          {customer.isVerified ? "Verified" : "Unverified"}
+                        </Badge>
                       </TableCell>
                       <TableCell>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                            >
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
                               <MoreHorizontal className="h-4 w-4" />
                               <span className="sr-only">Actions</span>
                             </Button>
@@ -498,31 +326,32 @@ export default function AdminCustomersPage() {
                               <Eye className="mr-2 h-4 w-4" />
                               View Details
                             </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem>
-                              <Mail className="mr-2 h-4 w-4" />
-                              Send Email
-                            </DropdownMenuItem>
-                            <DropdownMenuItem>
-                              <ShoppingBag className="mr-2 h-4 w-4" />
-                              View Orders
-                            </DropdownMenuItem>
+                            {customer.email && (
+                              <DropdownMenuItem asChild>
+                                <a href={`mailto:${customer.email}`}>
+                                  <Mail className="mr-2 h-4 w-4" />
+                                  Send Email
+                                </a>
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>
                     </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
 
       {/* Customers count */}
-      <p className="text-sm text-muted-foreground">
-        Showing {filteredCustomers.length} of {mockCustomers.length} customers
-      </p>
+      {!loading && (
+        <p className="text-sm text-muted-foreground">
+          Showing {nonAdminCustomers.length} of {total} customers
+        </p>
+      )}
 
       {/* Customer Details Dialog */}
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
@@ -534,104 +363,124 @@ export default function AdminCustomersPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {selectedCustomer && (
+          {detailLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : selectedDetail ? (
             <div className="space-y-4">
               {/* Customer info */}
               <div className="rounded-lg bg-muted/50 p-4">
                 <div className="flex items-start justify-between">
                   <div>
-                    <h3 className="font-medium">{selectedCustomer.name}</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Customer since {formatDate(selectedCustomer.joinedDate)}
-                    </p>
+                    <h3 className="font-medium">
+                      {selectedDetail.customer.firstName}{" "}
+                      {selectedDetail.customer.lastName}
+                    </h3>
+                    {selectedDetail.customer.createdAt && (
+                      <p className="text-sm text-muted-foreground">
+                        Customer since{" "}
+                        {formatDate(selectedDetail.customer.createdAt)}
+                      </p>
+                    )}
                   </div>
                   <Badge
-                    variant={getStatusBadge(selectedCustomer.status).variant}
+                    variant={
+                      selectedDetail.customer.isVerified ? "default" : "secondary"
+                    }
                   >
-                    {getStatusBadge(selectedCustomer.status).label}
+                    {selectedDetail.customer.isVerified ? "Verified" : "Unverified"}
                   </Badge>
                 </div>
                 <div className="mt-3 space-y-1.5">
-                  <div className="flex items-center gap-2 text-sm">
-                    <Mail className="h-4 w-4 text-muted-foreground" />
-                    <a
-                      href={`mailto:${selectedCustomer.email}`}
-                      className="text-primary hover:underline"
-                    >
-                      {selectedCustomer.email}
-                    </a>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <Phone className="h-4 w-4 text-muted-foreground" />
-                    <a
-                      href={`tel:${selectedCustomer.phone}`}
-                      className="text-primary hover:underline"
-                    >
-                      {selectedCustomer.phone}
-                    </a>
-                  </div>
+                  {selectedDetail.customer.email && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <Mail className="h-4 w-4 text-muted-foreground" />
+                      <a
+                        href={`mailto:${selectedDetail.customer.email}`}
+                        className="text-primary hover:underline"
+                      >
+                        {selectedDetail.customer.email}
+                      </a>
+                    </div>
+                  )}
+                  {selectedDetail.customer.phone && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <Phone className="h-4 w-4 text-muted-foreground" />
+                      <a
+                        href={`tel:${selectedDetail.customer.phone}`}
+                        className="text-primary hover:underline"
+                      >
+                        {selectedDetail.customer.phone}
+                      </a>
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Stats */}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg border p-3 text-center">
                   <p className="text-2xl font-semibold">
-                    {selectedCustomer.totalOrders}
+                    {selectedDetail.totalOrders}
                   </p>
                   <p className="text-xs text-muted-foreground">Total Orders</p>
                 </div>
                 <div className="rounded-lg border p-3 text-center">
                   <p className="text-2xl font-semibold">
-                    {formatPrice(selectedCustomer.totalSpent)}
-                  </p>
-                  <p className="text-xs text-muted-foreground">Total Spent</p>
-                </div>
-                <div className="rounded-lg border p-3 text-center">
-                  <p className="text-2xl font-semibold">
                     {formatPrice(
-                      Math.round(
-                        selectedCustomer.totalSpent /
-                          selectedCustomer.totalOrders,
-                      ),
+                      selectedDetail.recentOrders.reduce(
+                        (sum, o) => sum + o.total,
+                        0
+                      )
                     )}
                   </p>
-                  <p className="text-xs text-muted-foreground">Avg Order</p>
+                  <p className="text-xs text-muted-foreground">Recent Spend</p>
                 </div>
               </div>
 
               {/* Recent orders */}
               <div>
                 <h4 className="mb-2 text-sm font-medium">Recent Orders</h4>
-                <div className="space-y-2">
-                  {selectedCustomer.recentOrders.map((order) => {
-                    const orderStatus = getOrderStatusBadge(order.status);
-                    return (
-                      <div
-                        key={order.id}
-                        className="flex items-center justify-between rounded-lg border p-3"
-                      >
-                        <div>
-                          <p className="font-medium">#{order.id}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatDate(order.date)}
-                          </p>
+                {selectedDetail.recentOrders.length === 0 ? (
+                  <p className="text-center text-sm text-muted-foreground py-4">
+                    No orders yet
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {selectedDetail.recentOrders.map((order) => {
+                      const orderStatus = getOrderStatusBadge(order.status);
+                      return (
+                        <div
+                          key={order.id}
+                          className="flex items-center justify-between rounded-lg border p-3"
+                        >
+                          <div>
+                            <p className="font-medium">
+                              #{order.id.slice(0, 8)}
+                            </p>
+                            {order.createdAt && (
+                              <p className="text-xs text-muted-foreground">
+                                {formatDate(order.createdAt)}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="font-medium">
+                              {formatPrice(order.total)}
+                            </span>
+                            <Badge variant={orderStatus.variant}>
+                              {orderStatus.label}
+                            </Badge>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <span className="font-medium">
-                            {formatPrice(order.total)}
-                          </span>
-                          <Badge variant={orderStatus.variant}>
-                            {orderStatus.label}
-                          </Badge>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
-          )}
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>

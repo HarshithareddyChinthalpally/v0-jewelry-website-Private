@@ -6,9 +6,7 @@
 
 "use client";
 
-import React from "react";
-
-import { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Search,
   MoreHorizontal,
@@ -21,6 +19,7 @@ import {
   MapPin,
   Copy,
   Check,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,6 +62,7 @@ import { formatPrice, formatDate } from "@/lib/helpers";
 /** Order type with tracking info */
 interface Order {
   id: string;
+  orderNumber: string;
   customer: string;
   email: string;
   phone: string;
@@ -87,88 +87,6 @@ const COURIER_SERVICES = [
   { id: "shadowfax", name: "Shadowfax" },
 ];
 
-/** Mock orders data */
-const initialOrders: Order[] = [
-  {
-    id: "VJ12345",
-    customer: "Priya Sharma",
-    email: "priya@example.com",
-    phone: "9876543210",
-    items: 2,
-    total: 2999,
-    status: "delivered",
-    paymentStatus: "paid",
-    date: "2024-01-28T10:30:00Z",
-    trackingId: "BD123456789",
-    courier: "bluedart",
-    shippingAddress: "123, Green Park, Hauz Khas, New Delhi - 110016",
-  },
-  {
-    id: "VJ12344",
-    customer: "Anita Patel",
-    email: "anita@example.com",
-    phone: "9876543211",
-    items: 1,
-    total: 1499,
-    status: "shipped",
-    paymentStatus: "paid",
-    date: "2024-01-27T15:45:00Z",
-    trackingId: "DL987654321",
-    courier: "delhivery",
-    shippingAddress: "456, MG Road, Indiranagar, Bangalore - 560038",
-  },
-  {
-    id: "VJ12343",
-    customer: "Meera Singh",
-    email: "meera@example.com",
-    phone: "9876543212",
-    items: 3,
-    total: 4599,
-    status: "processing",
-    paymentStatus: "paid",
-    date: "2024-01-27T09:20:00Z",
-    shippingAddress: "789, Park Street, Kolkata - 700016",
-  },
-  {
-    id: "VJ12342",
-    customer: "Kavita Reddy",
-    email: "kavita@example.com",
-    phone: "9876543213",
-    items: 1,
-    total: 899,
-    status: "pending",
-    paymentStatus: "pending",
-    date: "2024-01-26T18:00:00Z",
-    shippingAddress: "321, Jubilee Hills, Hyderabad - 500033",
-  },
-  {
-    id: "VJ12341",
-    customer: "Sunita Gupta",
-    email: "sunita@example.com",
-    phone: "9876543214",
-    items: 2,
-    total: 3299,
-    status: "delivered",
-    paymentStatus: "paid",
-    date: "2024-01-25T12:15:00Z",
-    trackingId: "DT456789123",
-    courier: "dtdc",
-    shippingAddress: "654, Civil Lines, Jaipur - 302006",
-  },
-  {
-    id: "VJ12340",
-    customer: "Neha Verma",
-    email: "neha@example.com",
-    phone: "9876543215",
-    items: 1,
-    total: 1799,
-    status: "cancelled",
-    paymentStatus: "refunded",
-    date: "2024-01-24T08:30:00Z",
-    shippingAddress: "987, FC Road, Pune - 411004",
-  },
-];
-
 /** Order status configuration */
 const statusConfig: Record<
   string,
@@ -179,6 +97,7 @@ const statusConfig: Record<
   }
 > = {
   pending: { label: "Pending", variant: "outline", icon: Clock },
+  confirmed: { label: "Confirmed", variant: "secondary", icon: CheckCircle },
   processing: { label: "Processing", variant: "secondary", icon: Package },
   shipped: { label: "Shipped", variant: "default", icon: Truck },
   delivered: { label: "Delivered", variant: "default", icon: CheckCircle },
@@ -188,10 +107,7 @@ const statusConfig: Record<
 /** Payment status configuration */
 const paymentStatusConfig: Record<
   string,
-  {
-    label: string;
-    variant: "default" | "secondary" | "outline" | "destructive";
-  }
+  { label: string; variant: "default" | "secondary" | "outline" | "destructive" }
 > = {
   pending: { label: "Pending", variant: "outline" },
   paid: { label: "Paid", variant: "default" },
@@ -199,11 +115,38 @@ const paymentStatusConfig: Record<
   refunded: { label: "Refunded", variant: "secondary" },
 };
 
-const mockOrders = initialOrders; // Declare mockOrders variable
+function mapOrder(o: any): Order {
+  const addr = o.shippingAddress || o.shipping_address;
+  let addressStr = "";
+  if (addr && typeof addr === "object") {
+    addressStr = [addr.street, addr.city, addr.state, addr.pincode].filter(Boolean).join(", ");
+  } else if (typeof addr === "string") {
+    addressStr = addr;
+  }
+
+  return {
+    id: o.id,
+    orderNumber: o.orderNumber || o.order_number || o.id?.slice(0, 8),
+    customer: o.userName || o.user_name || "Customer",
+    email: o.userEmail || o.user_email || "",
+    phone: o.userPhone || o.user_phone || "",
+    items: o.items?.length ?? 0,
+    total: o.total ?? 0,
+    status: o.status ?? "pending",
+    paymentStatus: o.paymentStatus || o.payment_status || "pending",
+    date: o.createdAt || o.created_at || "",
+    trackingId: o.trackingId || o.tracking_id || undefined,
+    courier: o.courier || undefined,
+    shippingAddress: addressStr,
+  };
+}
 
 export default function AdminOrdersPage() {
   const { toast } = useToast();
-  const [orders, setOrders] = useState<Order[]>(initialOrders);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [stats, setStats] = useState<Record<string, number>>({});
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
@@ -214,6 +157,35 @@ export default function AdminOrdersPage() {
   const [courier, setCourier] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const fetchOrders = useCallback(async () => {
+    try {
+      setLoading(true);
+      const { adminApi } = await import("@/lib/api");
+      const res = await adminApi.orders.getOrders(
+        statusFilter === "all" ? undefined : statusFilter,
+        1,
+        100
+      );
+      const data = res?.data as any;
+      const orderList = data?.orders ?? [];
+      setOrders(orderList.map(mapOrder));
+      setTotal(data?.total ?? orderList.length);
+      if (data?.stats) setStats(data.stats);
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to load orders.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, toast]);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
   /** Open tracking dialog for an order */
   const openTrackingDialog = (order: Order) => {
@@ -248,21 +220,13 @@ export default function AdminOrdersPage() {
       const { adminApi } = await import("@/lib/api");
       await adminApi.orders.updateStatus(selectedOrder.id, "shipped", trackingId, courier);
 
-      // Update local state
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.id === selectedOrder.id
-            ? { ...order, trackingId, courier, status: "shipped" }
-            : order,
-        ),
-      );
-
       toast({
         title: "Tracking Updated",
-        description: `Tracking ID ${trackingId} has been added to order #${selectedOrder.id}. Customer will be notified.`,
+        description: `Tracking ID ${trackingId} added to order #${selectedOrder.orderNumber}.`,
       });
 
       setTrackingDialogOpen(false);
+      fetchOrders(); // refresh from API
     } catch {
       toast({
         variant: "destructive",
@@ -285,28 +249,32 @@ export default function AdminOrdersPage() {
     });
   };
 
-  /** Update order status */
-  const updateOrderStatus = (orderId: string, newStatus: string) => {
-    setOrders((prev) =>
-      prev.map((order) =>
-        order.id === orderId ? { ...order, status: newStatus } : order,
-      ),
-    );
-    toast({
-      title: "Status Updated",
-      description: `Order #${orderId} marked as ${newStatus}.`,
-    });
+  /** Update order status via API */
+  const updateOrderStatus = async (orderId: string, newStatus: string) => {
+    try {
+      const { adminApi } = await import("@/lib/api");
+      await adminApi.orders.updateStatus(orderId, newStatus);
+      toast({
+        title: "Status Updated",
+        description: `Order marked as ${newStatus}.`,
+      });
+      fetchOrders();
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to update order status.",
+      });
+    }
   };
 
-  // Filter orders
+  // Client-side search filter
   const filteredOrders = orders.filter((order) => {
     const matchesSearch =
-      order.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
       order.customer.toLowerCase().includes(searchQuery.toLowerCase()) ||
       order.email.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus =
-      statusFilter === "all" || order.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    return matchesSearch;
   });
 
   return (
@@ -329,7 +297,7 @@ export default function AdminOrdersPage() {
               <Clock className="h-5 w-5 text-yellow-600" />
             </div>
             <div>
-              <p className="text-2xl font-bold">2</p>
+              <p className="text-2xl font-bold">{stats.pending ?? 0}</p>
               <p className="text-sm text-muted-foreground">Pending</p>
             </div>
           </CardContent>
@@ -340,7 +308,7 @@ export default function AdminOrdersPage() {
               <Package className="h-5 w-5 text-blue-600" />
             </div>
             <div>
-              <p className="text-2xl font-bold">1</p>
+              <p className="text-2xl font-bold">{stats.processing ?? 0}</p>
               <p className="text-sm text-muted-foreground">Processing</p>
             </div>
           </CardContent>
@@ -351,7 +319,7 @@ export default function AdminOrdersPage() {
               <Truck className="h-5 w-5 text-primary" />
             </div>
             <div>
-              <p className="text-2xl font-bold">1</p>
+              <p className="text-2xl font-bold">{stats.shipped ?? 0}</p>
               <p className="text-sm text-muted-foreground">Shipped</p>
             </div>
           </CardContent>
@@ -362,7 +330,7 @@ export default function AdminOrdersPage() {
               <CheckCircle className="h-5 w-5 text-green-600" />
             </div>
             <div>
-              <p className="text-2xl font-bold">2</p>
+              <p className="text-2xl font-bold">{stats.delivered ?? 0}</p>
               <p className="text-sm text-muted-foreground">Delivered</p>
             </div>
           </CardContent>
@@ -389,6 +357,7 @@ export default function AdminOrdersPage() {
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="confirmed">Confirmed</SelectItem>
                 <SelectItem value="processing">Processing</SelectItem>
                 <SelectItem value="shipped">Shipped</SelectItem>
                 <SelectItem value="delivered">Delivered</SelectItem>
@@ -401,184 +370,192 @@ export default function AdminOrdersPage() {
 
       {/* Orders table */}
       <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Order ID</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead className="text-center">Items</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Tracking</TableHead>
-                <TableHead>Payment</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead className="w-[70px]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredOrders.length === 0 ? (
+        <CardContent className="p-0 overflow-x-auto">
+          {loading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={8} className="h-32 text-center">
-                    <div className="flex flex-col items-center gap-2">
-                      <Package className="h-8 w-8 text-muted-foreground" />
-                      <p className="text-muted-foreground">No orders found</p>
-                    </div>
-                  </TableCell>
+                  <TableHead>Order ID</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead className="text-center">Items</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Tracking</TableHead>
+                  <TableHead>Payment</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead className="w-[70px]">Actions</TableHead>
                 </TableRow>
-              ) : (
-                filteredOrders.map((order) => {
-                  const status = statusConfig[order.status];
-                  const StatusIcon = status.icon;
-                  const payment = paymentStatusConfig[order.paymentStatus];
+              </TableHeader>
+              <TableBody>
+                {filteredOrders.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="h-32 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <Package className="h-8 w-8 text-muted-foreground" />
+                        <p className="text-muted-foreground">No orders found</p>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredOrders.map((order) => {
+                    const status = statusConfig[order.status] || statusConfig.pending;
+                    const StatusIcon = status.icon;
+                    const payment = paymentStatusConfig[order.paymentStatus] || paymentStatusConfig.pending;
 
-                  return (
-                    <TableRow key={order.id}>
-                      <TableCell>
-                        <p className="font-medium text-foreground">
-                          #{order.id}
-                        </p>
-                      </TableCell>
-                      <TableCell>
-                        <p className="font-medium text-foreground">
-                          {order.customer}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {order.email}
-                        </p>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {order.items}
-                      </TableCell>
-                      <TableCell className="text-right font-medium">
-                        {formatPrice(order.total)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={status.variant} className="gap-1">
-                          <StatusIcon className="h-3 w-3" />
-                          {status.label}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {order.trackingId ? (
-                          <div className="flex items-center gap-1">
-                            <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                              {order.trackingId}
-                            </code>
+                    return (
+                      <TableRow key={order.id}>
+                        <TableCell>
+                          <p className="font-medium text-foreground">
+                            #{order.orderNumber}
+                          </p>
+                        </TableCell>
+                        <TableCell>
+                          <p className="font-medium text-foreground">
+                            {order.customer}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {order.email}
+                          </p>
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {order.items}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {formatPrice(order.total)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={status.variant} className="gap-1">
+                            <StatusIcon className="h-3 w-3" />
+                            {status.label}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {order.trackingId ? (
+                            <div className="flex items-center gap-1">
+                              <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
+                                {order.trackingId}
+                              </code>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6"
+                                onClick={() =>
+                                  copyTrackingId(order.id, order.trackingId!)
+                                }
+                              >
+                                {copiedId === order.id ? (
+                                  <Check className="h-3 w-3 text-green-600" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                              </Button>
+                            </div>
+                          ) : (
                             <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6"
-                              onClick={() =>
-                                copyTrackingId(order.id, order.trackingId!)
-                              }
-                            >
-                              {copiedId === order.id ? (
-                                <Check className="h-3 w-3 text-green-600" />
-                              ) : (
-                                <Copy className="h-3 w-3" />
-                              )}
-                            </Button>
-                          </div>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-7 gap-1 bg-transparent text-xs"
-                            onClick={() => openTrackingDialog(order)}
-                          >
-                            <MapPin className="h-3 w-3" />
-                            Add Tracking
-                          </Button>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={payment.variant}>{payment.label}</Badge>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {formatDate(order.date)}
-                      </TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon">
-                              <MoreHorizontal className="h-4 w-4" />
-                              <span className="sr-only">Actions</span>
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem>
-                              <Eye className="mr-2 h-4 w-4" />
-                              View Details
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 bg-transparent text-xs"
                               onClick={() => openTrackingDialog(order)}
                             >
-                              <MapPin className="mr-2 h-4 w-4" />
-                              {order.trackingId
-                                ? "Update Tracking"
-                                : "Add Tracking"}
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              onClick={() =>
-                                updateOrderStatus(order.id, "processing")
-                              }
-                              disabled={order.status === "processing"}
-                            >
-                              <Package className="mr-2 h-4 w-4" />
-                              Mark as Processing
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() =>
-                                updateOrderStatus(order.id, "shipped")
-                              }
-                              disabled={
-                                order.status === "shipped" || !order.trackingId
-                              }
-                            >
-                              <Truck className="mr-2 h-4 w-4" />
-                              Mark as Shipped
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() =>
-                                updateOrderStatus(order.id, "delivered")
-                              }
-                              disabled={order.status === "delivered"}
-                            >
-                              <CheckCircle className="mr-2 h-4 w-4" />
-                              Mark as Delivered
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="text-destructive"
-                              onClick={() =>
-                                updateOrderStatus(order.id, "cancelled")
-                              }
-                              disabled={
-                                order.status === "cancelled" ||
-                                order.status === "delivered"
-                              }
-                            >
-                              <XCircle className="mr-2 h-4 w-4" />
-                              Cancel Order
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
+                              <MapPin className="h-3 w-3" />
+                              Add Tracking
+                            </Button>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={payment.variant}>{payment.label}</Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {order.date ? formatDate(order.date) : "—"}
+                        </TableCell>
+                        <TableCell>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon">
+                                <MoreHorizontal className="h-4 w-4" />
+                                <span className="sr-only">Actions</span>
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem>
+                                <Eye className="mr-2 h-4 w-4" />
+                                View Details
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => openTrackingDialog(order)}
+                              >
+                                <MapPin className="mr-2 h-4 w-4" />
+                                {order.trackingId
+                                  ? "Update Tracking"
+                                  : "Add Tracking"}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  updateOrderStatus(order.id, "processing")
+                                }
+                                disabled={order.status === "processing"}
+                              >
+                                <Package className="mr-2 h-4 w-4" />
+                                Mark as Processing
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  updateOrderStatus(order.id, "shipped")
+                                }
+                                disabled={
+                                  order.status === "shipped" || !order.trackingId
+                                }
+                              >
+                                <Truck className="mr-2 h-4 w-4" />
+                                Mark as Shipped
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  updateOrderStatus(order.id, "delivered")
+                                }
+                                disabled={order.status === "delivered"}
+                              >
+                                <CheckCircle className="mr-2 h-4 w-4" />
+                                Mark as Delivered
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                className="text-destructive"
+                                onClick={() =>
+                                  updateOrderStatus(order.id, "cancelled")
+                                }
+                                disabled={
+                                  order.status === "cancelled" ||
+                                  order.status === "delivered"
+                                }
+                              >
+                                <XCircle className="mr-2 h-4 w-4" />
+                                Cancel Order
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
 
       {/* Orders count */}
-      <p className="text-sm text-muted-foreground">
-        Showing {filteredOrders.length} of {orders.length} orders
-      </p>
+      {!loading && (
+        <p className="text-sm text-muted-foreground">
+          Showing {filteredOrders.length} of {total} orders
+        </p>
+      )}
 
       {/* Tracking ID Dialog */}
       <Dialog open={trackingDialogOpen} onOpenChange={setTrackingDialogOpen}>
@@ -590,7 +567,7 @@ export default function AdminOrdersPage() {
                 : "Add Tracking ID"}
             </DialogTitle>
             <DialogDescription>
-              Enter the shipping tracking details for order #{selectedOrder?.id}
+              Enter the shipping tracking details for order #{selectedOrder?.orderNumber}
             </DialogDescription>
           </DialogHeader>
 
@@ -602,16 +579,18 @@ export default function AdminOrdersPage() {
                   <div>
                     <p className="font-medium">{selectedOrder.customer}</p>
                     <p className="text-sm text-muted-foreground">
-                      {selectedOrder.phone}
+                      {selectedOrder.phone || selectedOrder.email}
                     </p>
                   </div>
                   <Badge variant="secondary">
                     {formatPrice(selectedOrder.total)}
                   </Badge>
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {selectedOrder.shippingAddress}
-                </p>
+                {selectedOrder.shippingAddress && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {selectedOrder.shippingAddress}
+                  </p>
+                )}
               </div>
 
               {/* Courier selection */}
@@ -640,9 +619,6 @@ export default function AdminOrdersPage() {
                   value={trackingId}
                   onChange={(e) => setTrackingId(e.target.value.toUpperCase())}
                 />
-                <p className="text-xs text-muted-foreground">
-                  Customer will receive an email/SMS with tracking details
-                </p>
               </div>
             </div>
           )}
