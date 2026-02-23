@@ -207,6 +207,7 @@ export default function CheckoutPage() {
         notes: {
           preferredPaymentMethod: paymentMethod,
         },
+        idempotencyKey: crypto.randomUUID(),
       };
 
       const orderResponse = await createOrder(orderPayload);

@@ -67,7 +67,7 @@ export default function HomePage() {
     const fetchData = async () => {
       try {
         const [allProducts, featured] = await Promise.all([
-          api.products.getAll({ limit: 20 }),
+          api.products.getAll({ limit: 48 }),
           api.products.getFeatured(),
         ]);
         setProducts(allProducts);
@@ -81,18 +81,18 @@ export default function HomePage() {
     fetchData();
   }, []);
 
-  // Filter products by badge/category for different sections
-  const newArrivals = products.filter((p) => p.badge === "new");
-  const bestSellers = featuredProducts.length > 0
-    ? featuredProducts.filter((p) => p.badge === "bestseller")
-    : products.filter((p) => p.badge === "bestseller");
+  // Filter products for different homepage sections
+  const newArrivals = products.filter((p) => p.isNew);
+  const bestSellers = products.filter((p) => p.badge === "bestseller");
   const trending = products.filter((p) => p.badge === "trending");
   const budgetPicks = products.filter(
     (p) => (p.discountedPrice || p.price) < 1000,
   );
 
-  // Fallback slices for sections with no matching products
-  const fallbackProducts = products.slice(0, 4);
+  // Fallback: use featured products, or first 4 as last resort
+  const fallbackProducts = featuredProducts.length > 0
+    ? featuredProducts.slice(0, 4)
+    : products.slice(0, 4);
 
   return (
     <>

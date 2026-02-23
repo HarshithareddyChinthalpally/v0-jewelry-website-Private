@@ -83,6 +83,7 @@ export interface CreateOrderPayload {
     quantity: number;
     price: number;
   }>;
+  idempotencyKey?: string;
 }
 
 export interface PaymentVerificationPayload {

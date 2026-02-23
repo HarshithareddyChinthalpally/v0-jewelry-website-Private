@@ -143,27 +143,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [items, mounted]);
 
-  // Sync cart on auth state change (login detected)
-  useEffect(() => {
-    if (authLoading || !mounted) return;
-
-    const wasAuthenticated = prevAuthRef.current;
-    prevAuthRef.current = isAuthenticated;
-
-    // Login detected: was not authenticated, now is
-    if (!wasAuthenticated && isAuthenticated && !hasSyncedRef.current) {
-      hasSyncedRef.current = true;
-      syncCartOnLogin();
-    }
-
-    // Logout detected: reset sync flag so next login re-syncs
-    if (wasAuthenticated && !isAuthenticated) {
-      hasSyncedRef.current = false;
-    }
-  }, [isAuthenticated, authLoading, mounted]);
-
   /** Merge localStorage items to backend and fetch authoritative cart */
-  const syncCartOnLogin = async () => {
+  const syncCartOnLogin = useCallback(async () => {
     logger.info("CART", "Syncing cart on login...");
     try {
       const localItems = getStoredCart();
@@ -197,7 +178,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
       logger.error("CART", "Failed to sync cart on login", error);
       // Keep localStorage items as fallback
     }
-  };
+  }, []);
+
+  // Sync cart on auth state change (login detected)
+  useEffect(() => {
+    if (authLoading || !mounted) return;
+
+    const wasAuthenticated = prevAuthRef.current;
+    prevAuthRef.current = isAuthenticated;
+
+    // Login detected: was not authenticated, now is
+    if (!wasAuthenticated && isAuthenticated && !hasSyncedRef.current) {
+      hasSyncedRef.current = true;
+      syncCartOnLogin();
+    }
+
+    // Logout detected: reset sync flag so next login re-syncs
+    if (wasAuthenticated && !isAuthenticated) {
+      hasSyncedRef.current = false;
+    }
+  }, [isAuthenticated, authLoading, mounted, syncCartOnLogin]);
 
   // Calculate totals
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -245,10 +245,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
         try {
           const response = await cartApi.addToCart({
             productId: data.productId,
-            name: data.name,
-            price: data.price,
-            originalPrice: data.originalPrice,
-            image: data.image,
             quantity: data.quantity,
             selectedColor: data.selectedColor,
             selectedSize: data.selectedSize,

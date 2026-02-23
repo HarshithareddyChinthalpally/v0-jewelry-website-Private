@@ -101,6 +101,8 @@ export interface Product {
   rating: number;
   reviewsCount: number;
   badge?: ProductBadge;
+  isNew?: boolean;
+  isFeatured?: boolean;
   occasion?: string;
   specifications?: Record<string, string>;
   createdAt: string;
@@ -171,13 +173,9 @@ export interface Cart {
   updatedAt: string;
 }
 
-/** Request to add item to cart */
+/** Request to add item to cart (backend only needs product ID + variants) */
 export interface AddToCartRequest {
   productId: string;
-  name: string;
-  price: number;
-  originalPrice?: number;
-  image: string;
   quantity: number;
   selectedColor?: string;
   selectedSize?: string;
