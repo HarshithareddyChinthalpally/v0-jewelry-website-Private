@@ -47,6 +47,14 @@ export default function ProfilePage() {
 
   // Handle save profile
   const handleSave = async () => {
+    if (!formData.firstName.trim()) {
+      toast({ title: "First name required", description: "Please enter your first name.", variant: "destructive" });
+      return;
+    }
+    if (formData.phone && !/^[6-9]\d{9}$/.test(formData.phone.replace(/\s/g, ""))) {
+      toast({ title: "Invalid phone number", description: "Enter a valid 10-digit Indian mobile number starting with 6–9.", variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       await userApi.updateProfile({

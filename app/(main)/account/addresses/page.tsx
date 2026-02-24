@@ -33,12 +33,68 @@ import { api, userApi } from "@/lib/api";
 import { INDIAN_STATES } from "@/lib/constants";
 import type { Address } from "@/lib/types";
 
+// ============================================================================
+// VALIDATION
+// ============================================================================
+
+type FormErrors = Partial<Record<string, string>>;
+
+function validateAddressForm(formData: {
+  fullName: string;
+  phone: string;
+  houseFlat: string;
+  city: string;
+  state: string;
+  zipCode: string;
+}): FormErrors {
+  const errors: FormErrors = {};
+
+  if (!formData.fullName.trim()) {
+    errors.fullName = "Full name is required";
+  } else if (formData.fullName.trim().length < 2) {
+    errors.fullName = "Enter at least 2 characters";
+  }
+
+  if (!formData.phone.trim()) {
+    errors.phone = "Phone number is required";
+  } else if (!/^[6-9]\d{9}$/.test(formData.phone.replace(/\s/g, ""))) {
+    errors.phone = "Enter a valid 10-digit mobile number starting with 6–9";
+  }
+
+  if (!formData.houseFlat.trim()) {
+    errors.houseFlat = "House / Flat details are required";
+  } else if (formData.houseFlat.trim().length < 3) {
+    errors.houseFlat = "Please enter a complete house/flat address";
+  }
+
+  if (!formData.city.trim()) {
+    errors.city = "City is required";
+  }
+
+  if (!formData.state) {
+    errors.state = "Please select a state";
+  }
+
+  if (!formData.zipCode.trim()) {
+    errors.zipCode = "PIN code is required";
+  } else if (!/^\d{6}$/.test(formData.zipCode)) {
+    errors.zipCode = "Enter a valid 6-digit PIN code";
+  }
+
+  return errors;
+}
+
+// ============================================================================
+// COMPONENT
+// ============================================================================
+
 export default function AddressesPage() {
   const { toast } = useToast();
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState<Address | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -51,6 +107,9 @@ export default function AddressesPage() {
     zipCode: "",
     isDefault: false,
   });
+
+  // Field-level errors
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
 
   // Fetch addresses
   useEffect(() => {
@@ -68,12 +127,15 @@ export default function AddressesPage() {
     fetchAddresses();
   }, []);
 
-  // Handle form change
+  // Handle form field change — clear the error for that field immediately
   const handleChange = (field: string, value: string | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    if (formErrors[field]) {
+      setFormErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
   };
 
-  // Reset form
+  // Reset form and errors
   const resetForm = () => {
     setFormData({
       fullName: "",
@@ -85,6 +147,7 @@ export default function AddressesPage() {
       zipCode: "",
       isDefault: false,
     });
+    setFormErrors({});
     setEditingAddress(null);
   };
 
@@ -101,14 +164,22 @@ export default function AddressesPage() {
       zipCode: address.zipCode,
       isDefault: address.isDefault,
     });
+    setFormErrors({});
     setDialogOpen(true);
   };
 
   // Handle save
   const handleSave = async () => {
+    // Validate before submitting
+    const errors = validateAddressForm(formData);
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setSaving(true);
     try {
       if (editingAddress) {
-        // Update existing address via API
         await userApi.updateAddress(editingAddress.id, formData);
         setAddresses((prev) =>
           prev.map((a) =>
@@ -120,14 +191,13 @@ export default function AddressesPage() {
           description: "Your address has been updated successfully",
         });
       } else {
-        // Create new address via API
         const response = await userApi.addAddress(formData);
         const newAddress = (response as any).data?.address ?? response.data;
         if (newAddress) {
           setAddresses((prev) => [...prev, newAddress]);
         }
         toast({
-          title: "Address added",
+          title: "Address saved",
           description: "New address has been added successfully",
         });
       }
@@ -135,10 +205,12 @@ export default function AddressesPage() {
       resetForm();
     } catch (error) {
       toast({
-        title: "Error",
-        description: "Failed to save address. Please try again.",
+        title: "Could not save address",
+        description: "Something went wrong. Please try again.",
         variant: "destructive",
       });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -148,13 +220,13 @@ export default function AddressesPage() {
       await userApi.deleteAddress(id);
       setAddresses((prev) => prev.filter((a) => a.id !== id));
       toast({
-        title: "Address deleted",
-        description: "Address has been removed successfully",
+        title: "Address removed",
+        description: "The address has been deleted successfully",
       });
     } catch (error) {
       toast({
-        title: "Error",
-        description: "Failed to delete address. Please try again.",
+        title: "Could not delete address",
+        description: "Something went wrong. Please try again.",
         variant: "destructive",
       });
     }
@@ -206,57 +278,106 @@ export default function AddressesPage() {
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="fullName">Full Name</Label>
+                {/* Full Name */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="fullName">
+                    Full Name <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     id="fullName"
+                    placeholder="e.g. Priya Sharma"
                     value={formData.fullName}
                     onChange={(e) => handleChange("fullName", e.target.value)}
+                    className={formErrors.fullName ? "border-destructive" : ""}
                   />
+                  {formErrors.fullName && (
+                    <p className="text-xs text-destructive">{formErrors.fullName}</p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="phone">Phone</Label>
+
+                {/* Phone */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="phone">
+                    Phone <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     id="phone"
                     type="tel"
+                    placeholder="10-digit mobile number"
                     value={formData.phone}
-                    onChange={(e) => handleChange("phone", e.target.value)}
+                    onChange={(e) =>
+                      handleChange(
+                        "phone",
+                        e.target.value.replace(/\D/g, "").slice(0, 10)
+                      )
+                    }
+                    className={formErrors.phone ? "border-destructive" : ""}
                   />
+                  {formErrors.phone && (
+                    <p className="text-xs text-destructive">{formErrors.phone}</p>
+                  )}
                 </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="houseFlat">House / Flat / Building</Label>
+
+              {/* House / Flat */}
+              <div className="space-y-1.5">
+                <Label htmlFor="houseFlat">
+                  House / Flat / Building <span className="text-destructive">*</span>
+                </Label>
                 <Textarea
                   id="houseFlat"
+                  placeholder="e.g. Flat 4B, Sunrise Apartments"
                   value={formData.houseFlat}
                   onChange={(e) => handleChange("houseFlat", e.target.value)}
                   rows={2}
+                  className={formErrors.houseFlat ? "border-destructive" : ""}
                 />
+                {formErrors.houseFlat && (
+                  <p className="text-xs text-destructive">{formErrors.houseFlat}</p>
+                )}
               </div>
-              <div className="space-y-2">
+
+              {/* Street (optional) */}
+              <div className="space-y-1.5">
                 <Label htmlFor="street">Street / Landmark (Optional)</Label>
                 <Input
                   id="street"
+                  placeholder="e.g. Near City Mall, MG Road"
                   value={formData.street}
                   onChange={(e) => handleChange("street", e.target.value)}
                 />
               </div>
+
+              {/* City / State / PIN */}
               <div className="grid gap-4 sm:grid-cols-3">
-                <div className="space-y-2">
-                  <Label htmlFor="city">City</Label>
+                <div className="space-y-1.5">
+                  <Label htmlFor="city">
+                    City <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     id="city"
+                    placeholder="e.g. Mumbai"
                     value={formData.city}
                     onChange={(e) => handleChange("city", e.target.value)}
+                    className={formErrors.city ? "border-destructive" : ""}
                   />
+                  {formErrors.city && (
+                    <p className="text-xs text-destructive">{formErrors.city}</p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="state">State</Label>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="state">
+                    State <span className="text-destructive">*</span>
+                  </Label>
                   <Select
                     value={formData.state}
                     onValueChange={(value) => handleChange("state", value)}
                   >
-                    <SelectTrigger id="state">
+                    <SelectTrigger
+                      id="state"
+                      className={formErrors.state ? "border-destructive" : ""}
+                    >
                       <SelectValue placeholder="Select" />
                     </SelectTrigger>
                     <SelectContent>
@@ -267,22 +388,35 @@ export default function AddressesPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {formErrors.state && (
+                    <p className="text-xs text-destructive">{formErrors.state}</p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="zipCode">PIN Code</Label>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="zipCode">
+                    PIN Code <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     id="zipCode"
+                    placeholder="6 digits"
                     value={formData.zipCode}
                     onChange={(e) =>
                       handleChange(
                         "zipCode",
-                        e.target.value.replace(/\D/g, "").slice(0, 6),
+                        e.target.value.replace(/\D/g, "").slice(0, 6)
                       )
                     }
                     maxLength={6}
+                    className={formErrors.zipCode ? "border-destructive" : ""}
                   />
+                  {formErrors.zipCode && (
+                    <p className="text-xs text-destructive">{formErrors.zipCode}</p>
+                  )}
                 </div>
               </div>
+
+              {/* Default checkbox */}
               <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -295,11 +429,14 @@ export default function AddressesPage() {
                   Set as default address
                 </Label>
               </div>
+
               <div className="flex justify-end gap-3">
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>
                   Cancel
                 </Button>
-                <Button onClick={handleSave}>Save Address</Button>
+                <Button onClick={handleSave} disabled={saving}>
+                  {saving ? "Saving…" : "Save Address"}
+                </Button>
               </div>
             </div>
           </DialogContent>
@@ -358,7 +495,7 @@ export default function AddressesPage() {
                   {address.street && `, ${address.street}`}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {address.city}, {address.state} - {address.zipCode}
+                  {address.city}, {address.state} – {address.zipCode}
                 </p>
               </CardContent>
             </Card>

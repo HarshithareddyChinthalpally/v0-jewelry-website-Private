@@ -205,30 +205,35 @@ export default function CheckoutPage() {
     setAddress((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Validate address
-  const isAddressValid = () => {
-    return (
-      address.fullName.trim().length >= 2 &&
-      address.phone.length === 10 &&
-      /^[6-9]\d{9}$/.test(address.phone) &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.email) &&
-      address.houseFlat.trim().length >= 5 &&
-      address.city.trim().length >= 2 &&
-      address.state &&
-      address.zipCode.length === 6 &&
-      /^\d{6}$/.test(address.zipCode)
-    );
-  };
-
   // Handle next step
   const handleNextStep = () => {
     if (currentStep === 1) {
-      if (!isAddressValid()) {
-        toast({
-          title: "Invalid Address",
-          description: "Please fill all required fields correctly",
-          variant: "destructive",
-        });
+      if (!address.fullName.trim() || address.fullName.trim().length < 2) {
+        toast({ title: "Full name required", description: "Please enter the recipient's full name.", variant: "destructive" });
+        return;
+      }
+      if (!/^[6-9]\d{9}$/.test(address.phone.replace(/\s/g, ""))) {
+        toast({ title: "Invalid phone number", description: "Enter a valid 10-digit Indian mobile number (starts with 6–9).", variant: "destructive" });
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.email)) {
+        toast({ title: "Invalid email address", description: "Please enter a valid email — we'll send your order confirmation here.", variant: "destructive" });
+        return;
+      }
+      if (!address.houseFlat.trim() || address.houseFlat.trim().length < 3) {
+        toast({ title: "House / Flat details required", description: "Please enter your flat number and building name.", variant: "destructive" });
+        return;
+      }
+      if (!address.city.trim()) {
+        toast({ title: "City required", description: "Please enter your city name.", variant: "destructive" });
+        return;
+      }
+      if (!address.state) {
+        toast({ title: "State not selected", description: "Please select your state from the dropdown.", variant: "destructive" });
+        return;
+      }
+      if (!/^\d{6}$/.test(address.zipCode)) {
+        toast({ title: "Invalid PIN code", description: "Please enter a valid 6-digit Indian PIN code.", variant: "destructive" });
         return;
       }
     }
