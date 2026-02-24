@@ -60,6 +60,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   const [quantity, setQuantity] = useState(1);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
 
   // Fetch product data
   useEffect(() => {
@@ -91,6 +92,24 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
 
     fetchProduct();
   }, [id, toast]);
+
+  // Load wishlist state for this product when user is authenticated
+  useEffect(() => {
+    if (!user) {
+      setIsWishlisted(false);
+      return;
+    }
+    const checkWishlist = async () => {
+      try {
+        const res = await api.users.getWishlist();
+        const items = res?.data ?? res ?? [];
+        setIsWishlisted(Array.isArray(items) && items.some((item: any) => item.productId === id || item.product_id === id));
+      } catch {
+        // silent — wishlist state defaults to false
+      }
+    };
+    checkWishlist();
+  }, [user, id]);
 
   // Handle add to cart
   const handleAddToCart = async () => {
@@ -132,13 +151,34 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
       return;
     }
 
-    setIsWishlisted(!isWishlisted);
-    toast({
-      title: isWishlisted ? "Removed from wishlist" : "Added to wishlist",
-      description: isWishlisted
-        ? "Item removed from your wishlist"
-        : "Item added to your wishlist",
-    });
+    if (wishlistLoading || !product) return;
+    setWishlistLoading(true);
+
+    const wasWishlisted = isWishlisted;
+    setIsWishlisted(!wasWishlisted); // optimistic update
+
+    try {
+      if (wasWishlisted) {
+        await api.users.removeFromWishlist(product.id);
+      } else {
+        await api.users.addToWishlist(product.id);
+      }
+      toast({
+        title: wasWishlisted ? "Removed from wishlist" : "Added to wishlist",
+        description: wasWishlisted
+          ? "Item removed from your wishlist"
+          : "Item added to your wishlist",
+      });
+    } catch {
+      setIsWishlisted(wasWishlisted); // revert on failure
+      toast({
+        title: "Error",
+        description: "Failed to update wishlist. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setWishlistLoading(false);
+    }
   };
 
   // Handle share

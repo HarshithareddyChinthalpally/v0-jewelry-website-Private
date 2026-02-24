@@ -13,7 +13,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/context/cart-context";
+import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
 import { formatPrice, calculateDiscount } from "@/lib/helpers";
 import { PRODUCT_BADGES } from "@/lib/constants";
 import type { Product } from "@/lib/types";
@@ -43,11 +45,13 @@ interface ProductCardProps {
 export function ProductCard({ product, className = "", showQuickAdd = true }: ProductCardProps) {
   // State for interactions
   const [isWishlisted, setIsWishlisted] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [imageError, setImageError] = useState(false);
 
   // Hooks
   const { addToCart } = useCart();
+  const { user } = useAuth();
   const { toast } = useToast();
 
   // Calculate discount percentage
@@ -65,12 +69,34 @@ export function ProductCard({ product, className = "", showQuickAdd = true }: Pr
   const handleWishlistToggle = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    
-    setIsWishlisted(!isWishlisted);
-    toast({
-      title: isWishlisted ? "Removed from Wishlist" : "Added to Wishlist",
-      description: product.name,
-    });
+
+    if (!user) {
+      toast({ title: "Please login", description: "Login to save items to your wishlist" });
+      return;
+    }
+
+    if (wishlistLoading) return;
+    setWishlistLoading(true);
+
+    const wasWishlisted = isWishlisted;
+    setIsWishlisted(!wasWishlisted); // optimistic update
+
+    try {
+      if (wasWishlisted) {
+        await api.users.removeFromWishlist(product.id);
+      } else {
+        await api.users.addToWishlist(product.id);
+      }
+      toast({
+        title: wasWishlisted ? "Removed from Wishlist" : "Added to Wishlist",
+        description: product.name,
+      });
+    } catch {
+      setIsWishlisted(wasWishlisted); // revert on failure
+      toast({ title: "Error", description: "Failed to update wishlist", variant: "destructive" });
+    } finally {
+      setWishlistLoading(false);
+    }
   };
 
   /**
@@ -188,20 +214,25 @@ export function ProductCard({ product, className = "", showQuickAdd = true }: Pr
       {/* Wishlist Button */}
       <button
         onClick={handleWishlistToggle}
+        disabled={wishlistLoading}
         className={`absolute top-3 right-3 z-10 p-2.5 rounded-full shadow-md transition-all duration-300 active:scale-90 ${
-          isWishlisted 
-            ? "bg-destructive/10 hover:bg-destructive/20" 
+          isWishlisted
+            ? "bg-destructive/10 hover:bg-destructive/20"
             : "bg-background/90 backdrop-blur-sm hover:bg-background hover:shadow-lg"
         }`}
         aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
       >
-        <Heart
-          className={`h-4 w-4 transition-all duration-300 ${
-            isWishlisted 
-              ? "fill-destructive text-destructive scale-110" 
-              : "text-foreground group-hover:text-destructive"
-          }`}
-        />
+        {wishlistLoading ? (
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        ) : (
+          <Heart
+            className={`h-4 w-4 transition-all duration-300 ${
+              isWishlisted
+                ? "fill-destructive text-destructive scale-110"
+                : "text-foreground group-hover:text-destructive"
+            }`}
+          />
+        )}
       </button>
 
       {/* Product Info */}
