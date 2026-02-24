@@ -11,6 +11,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { heroImageUrl } from "@/lib/utils";
 
 // ============================================================================
 // SLIDE DATA
@@ -164,7 +165,7 @@ export function HeroCarousel({
           >
             {/* Background Image */}
             <Image
-              src={slide.image || "/placeholder.svg"}
+              src={heroImageUrl(slide.image)}
               alt={slide.title}
               fill
               priority={slide.id === 1}

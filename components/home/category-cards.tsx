@@ -7,6 +7,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { PRODUCT_CATEGORIES } from "@/lib/constants";
+import { categoryImageUrl } from "@/lib/utils";
 
 interface CategoryItem {
   id: string;
@@ -100,7 +101,7 @@ export function CategoryCards({
             >
               {/* Category Image */}
               <Image
-                src={(category as CategoryItem).image || "/placeholder-category.jpg"}
+                src={categoryImageUrl((category as CategoryItem).image)}
                 alt={category.name}
                 fill
                 sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -181,7 +182,7 @@ export function FeaturedCategories({ categories: backendCategories }: { categori
               }`}
             >
               <Image
-                src={category.image || "/placeholder-category.jpg"}
+                src={categoryImageUrl(category.image)}
                 alt={category.name}
                 fill
                 sizes={index === 0 ? "(max-width: 768px) 50vw, 50vw" : "(max-width: 768px) 50vw, 25vw"}
@@ -207,7 +208,7 @@ export function FeaturedCategories({ categories: backendCategories }: { categori
               className="group relative aspect-square overflow-hidden rounded-lg bg-secondary"
             >
               <Image
-                src={category.image || "/placeholder-category.jpg"}
+                src={categoryImageUrl(category.image)}
                 alt={category.name}
                 fill
                 sizes="(max-width: 768px) 50vw, 25vw"
