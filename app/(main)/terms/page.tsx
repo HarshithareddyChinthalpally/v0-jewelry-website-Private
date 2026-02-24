@@ -196,21 +196,41 @@ export default function TermsOfServicePage() {
             {/* 7 */}
             <section id="returns-refunds">
               <h2>7. Returns & Refunds</h2>
-              <p>
-                We want you to be completely satisfied with your purchase. Our return policy is in accordance with the <strong>Consumer Protection Act, 2020</strong>.
-              </p>
-              <ul>
-                <li>You may request a return within <strong>7 days</strong> of delivery if the product is defective, damaged, or significantly different from its description.</li>
-                <li>To initiate a return, contact us at <a href="mailto:support@vivojewels.com">support@vivojewels.com</a> with your order number and photos of the issue.</li>
-                <li>Products must be returned in their original packaging, unused, and with all tags intact.</li>
-                <li>Returns will not be accepted for: products that have been worn, altered, or damaged by the customer; custom or personalised orders; items marked as final sale.</li>
-                <li>Upon receipt and inspection of the returned product, we will process a <strong>full refund</strong> (including shipping costs where applicable) within <strong>7–10 business days</strong> to your original payment method.</li>
-                <li>We reserve the right to reject returns that do not meet the above criteria.</li>
-              </ul>
 
-              <h3>Exchange</h3>
+              <div className="not-prose my-4 rounded-xl border border-destructive/30 bg-destructive/5 px-5 py-4">
+                <p className="text-sm font-semibold text-foreground mb-1">Important — Please Read Before Purchasing</p>
+                <p className="text-sm text-muted-foreground">
+                  VivoJewels operates a <strong className="text-foreground">strict no-return policy</strong> except in the single circumstance described below. We strongly encourage all customers to record a continuous, unedited unboxing video upon receiving their order.
+                </p>
+              </div>
+
+              <h3>The Only Condition Under Which a Return is Accepted</h3>
               <p>
-                We offer exchanges for the same product in a different size or variant (subject to availability) within the same 7-day window. Contact us to arrange an exchange.
+                A return will be considered <strong>only if both of the following conditions are met simultaneously</strong>:
+              </p>
+              <ol>
+                <li>
+                  <strong>Unboxing video is available:</strong> You must have recorded a continuous, unedited video of the package being opened from the moment the sealed parcel is first handled. The video must clearly show the outer packaging, the seal being broken, and the product being revealed.
+                </li>
+                <li>
+                  <strong>Product was damaged before unboxing:</strong> The video must clearly show that the product was already damaged, broken, or defective at the moment it was removed from the packaging — i.e., the damage occurred in transit and was not caused by the customer after opening.
+                </li>
+              </ol>
+              <p>
+                Returns will <strong>not</strong> be accepted under any other circumstance, including but not limited to: change of mind, size or colour preference, minor variations from product images, or damage that cannot be evidenced by an unboxing video.
+              </p>
+
+              <h3>How to Raise a Return Request</h3>
+              <ol>
+                <li>Email us at <a href="mailto:support@vivojewels.com">support@vivojewels.com</a> within <strong>48 hours</strong> of delivery.</li>
+                <li>Include your order number, a clear description of the damage, and attach or link the unboxing video.</li>
+                <li>We will review the video and respond within <strong>3 business days</strong>.</li>
+                <li>If the claim is approved, we will arrange a reverse pickup and process a <strong>full refund</strong> to your original payment method within <strong>7–10 business days</strong> after the product is received and inspected.</li>
+              </ol>
+
+              <h3>No Exchanges</h3>
+              <p>
+                We do not offer product exchanges. If a return is approved under the above policy, a refund will be issued. You are welcome to place a new order.
               </p>
             </section>
 
@@ -222,7 +242,7 @@ export default function TermsOfServicePage() {
               <ul>
                 <li>You may cancel your order within <strong>6 hours</strong> of placing it, provided it has not yet been dispatched.</li>
                 <li>To cancel, contact us immediately at <a href="mailto:support@vivojewels.com">support@vivojewels.com</a> or call <a href="tel:+919876543210">+91 98765 43210</a> with your order ID.</li>
-                <li>Once an order has been shipped, it cannot be cancelled. Please initiate a return after delivery.</li>
+                <li>Once an order has been shipped, it cannot be cancelled. Refer to our Returns policy for post-delivery claims.</li>
                 <li>Refunds for cancelled orders will be processed within <strong>5–7 business days</strong>.</li>
                 <li>We reserve the right to cancel orders due to stock unavailability, payment issues, or suspected fraud. You will be notified and refunded in full.</li>
               </ul>
