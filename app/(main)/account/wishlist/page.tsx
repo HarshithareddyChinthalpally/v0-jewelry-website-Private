@@ -20,14 +20,14 @@ export default function WishlistPage() {
   const [loading, setLoading] = useState(true);
   const { wishlistIds } = useWishlist();
 
-  // Fetch full product data once on mount
+  // Fetch full product data on mount and whenever wishlist size changes
   useEffect(() => {
     api.wishlist
       .getAll()
       .then((data) => setAllProducts(data))
       .catch((error) => console.error("Failed to fetch wishlist:", error))
       .finally(() => setLoading(false));
-  }, []);
+  }, [wishlistIds.size]); // re-fetch when items are added so new products appear immediately
 
   // Filter by current wishlistIds so removing a heart instantly hides the card
   const wishlist = useMemo(
