@@ -98,11 +98,11 @@ export default function HomePage() {
     ? featuredProducts.slice(0, 4)
     : newArrivals.slice(0, 4);
 
-  // Build hero slides from real product images — pick 3 distinct products
-  const heroPool = [...featuredProducts, ...newArrivals];
+  // Build hero slides — use any available product images across all fetched sections
+  const heroPool = [...featuredProducts, ...newArrivals, ...bestSellers, ...trending, ...budgetPicks];
   const heroImages = Array.from(
-    new Map(heroPool.map((p) => [p.id, p.images?.[0]])).values()
-  ).filter(Boolean) as string[];
+    new Map(heroPool.filter((p) => p.images?.[0]).map((p) => [p.id, p.images[0]])).values()
+  ).slice(0, 3) as string[];
 
   const heroSlides = heroImages.length >= 1
     ? [
