@@ -634,14 +634,50 @@ export const api = {
     },
     getNew: async (): Promise<Product[]> => {
       try {
-        const params = new URLSearchParams();
-        params.append("page", "1");
-        params.append("page_size", "8");
-        params.append("sort_by", "newest");
+        const params = new URLSearchParams({ page: "1", page_size: "8", sort_by: "newest" });
         const response = await apiClient.get(`${API_ENDPOINTS.products.list}?${params}`);
         return response.data?.data?.products || [];
       } catch (error) {
         logger.error("PRODUCTS", "Failed to fetch new products", error);
+        return [];
+      }
+    },
+    getBestsellers: async (): Promise<Product[]> => {
+      try {
+        const params = new URLSearchParams({ page: "1", page_size: "8", badge: "bestseller", sort_by: "popular" });
+        const response = await apiClient.get(`${API_ENDPOINTS.products.list}?${params}`);
+        return response.data?.data?.products || [];
+      } catch (error) {
+        logger.error("PRODUCTS", "Failed to fetch bestsellers", error);
+        return [];
+      }
+    },
+    getTrending: async (): Promise<Product[]> => {
+      try {
+        const params = new URLSearchParams({ page: "1", page_size: "8", badge: "trending", sort_by: "popular" });
+        const response = await apiClient.get(`${API_ENDPOINTS.products.list}?${params}`);
+        return response.data?.data?.products || [];
+      } catch (error) {
+        logger.error("PRODUCTS", "Failed to fetch trending products", error);
+        return [];
+      }
+    },
+    getBudgetPicks: async (): Promise<Product[]> => {
+      try {
+        const params = new URLSearchParams({ page: "1", page_size: "8", max_price: "1000", sort_by: "popular" });
+        const response = await apiClient.get(`${API_ENDPOINTS.products.list}?${params}`);
+        return response.data?.data?.products || [];
+      } catch (error) {
+        logger.error("PRODUCTS", "Failed to fetch budget picks", error);
+        return [];
+      }
+    },
+    getCategories: async (): Promise<Array<{ id: string; name: string; slug: string; image?: string }>> => {
+      try {
+        const response = await apiClient.get(API_ENDPOINTS.products.categories);
+        return response.data?.data?.categories || [];
+      } catch (error) {
+        logger.error("PRODUCTS", "Failed to fetch categories", error);
         return [];
       }
     },

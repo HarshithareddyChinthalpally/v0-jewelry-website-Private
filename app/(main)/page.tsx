@@ -59,19 +59,31 @@ const features = [
 // ============================================================================
 
 export default function HomePage() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [newArrivals, setNewArrivals] = useState<Product[]>([]);
   const [featuredProducts, setFeaturedProducts] = useState<Product[]>([]);
+  const [bestSellers, setBestSellers] = useState<Product[]>([]);
+  const [trending, setTrending] = useState<Product[]>([]);
+  const [budgetPicks, setBudgetPicks] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; image?: string }>>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [allProducts, featured] = await Promise.all([
-          api.products.getAll({ limit: 48 }),
+        const [arrivals, featured, sellers, trend, budget, cats] = await Promise.all([
+          api.products.getNew(),
           api.products.getFeatured(),
+          api.products.getBestsellers(),
+          api.products.getTrending(),
+          api.products.getBudgetPicks(),
+          api.products.getCategories(),
         ]);
-        setProducts(allProducts);
+        setNewArrivals(arrivals);
         setFeaturedProducts(featured);
+        setBestSellers(sellers);
+        setTrending(trend);
+        setBudgetPicks(budget);
+        setCategories(cats);
       } catch (error) {
         console.error("Failed to fetch homepage data:", error);
       } finally {
@@ -81,18 +93,10 @@ export default function HomePage() {
     fetchData();
   }, []);
 
-  // Filter products for different homepage sections
-  const newArrivals = products.filter((p) => p.isNew);
-  const bestSellers = products.filter((p) => p.badge === "bestseller");
-  const trending = products.filter((p) => p.badge === "trending");
-  const budgetPicks = products.filter(
-    (p) => (p.discountedPrice || p.price) < 1000,
-  );
-
-  // Fallback: use featured products, or first 4 as last resort
-  const fallbackProducts = featuredProducts.length > 0
+  // Fallback: featured products, then new arrivals
+  const fallback = featuredProducts.length > 0
     ? featuredProducts.slice(0, 4)
-    : products.slice(0, 4);
+    : newArrivals.slice(0, 4);
 
   return (
     <>
@@ -124,33 +128,29 @@ export default function HomePage() {
       </section>
 
       {/* Category Cards */}
-      <CategoryCards limit={8} />
+      <CategoryCards limit={8} categories={categories} />
 
       {/* New Arrivals Section */}
       {!loading && (
         <NewArrivalsSection
-          products={
-            newArrivals.length > 0 ? newArrivals : fallbackProducts
-          }
+          products={newArrivals.length > 0 ? newArrivals : fallback}
         />
       )}
 
       {/* Best Sellers Section */}
       {!loading && (
         <BestSellersSection
-          products={
-            bestSellers.length > 0 ? bestSellers : fallbackProducts
-          }
+          products={bestSellers.length > 0 ? bestSellers : fallback}
         />
       )}
 
       {/* Featured Collections Grid */}
-      <FeaturedCategories />
+      <FeaturedCategories categories={categories} />
 
       {/* Trending Section */}
       {!loading && (
         <TrendingSection
-          products={trending.length > 0 ? trending : fallbackProducts}
+          products={trending.length > 0 ? trending : newArrivals.slice(0, 8)}
         />
       )}
 
@@ -175,26 +175,16 @@ export default function HomePage() {
       {/* Budget Picks Section */}
       {!loading && (
         <BudgetPicksSection
-          products={
-            budgetPicks.length > 0 ? budgetPicks : fallbackProducts
-          }
+          products={budgetPicks.length > 0 ? budgetPicks : fallback}
         />
       )}
 
-      {/* Occasion Based Section */}
-      {!loading && products.length > 0 && (
+      {/* Traditional & South Indian — show if featured or new arrivals exist */}
+      {!loading && fallback.length > 0 && (
         <ProductSection
           title="Traditional & South Indian"
           subtitle="Timeless designs inspired by heritage"
-          products={
-            products.filter(
-              (p) => p.material === "Temple" || p.material === "Kundan",
-            ).length > 0
-              ? products.filter(
-                  (p) => p.material === "Temple" || p.material === "Kundan",
-                )
-              : fallbackProducts
-          }
+          products={fallback}
           layout="grid"
           background="muted"
           viewAllLink="/products?occasion=traditional"

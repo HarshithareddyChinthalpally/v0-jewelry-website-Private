@@ -8,6 +8,13 @@ import Link from "next/link";
 import Image from "next/image";
 import { PRODUCT_CATEGORIES } from "@/lib/constants";
 
+interface CategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  image?: string;
+}
+
 // ============================================================================
 // CATEGORY IMAGE MAPPING
 // ============================================================================
@@ -35,6 +42,8 @@ interface CategoryCardsProps {
   subtitle?: string;
   /** Limit number of categories shown */
   limit?: number;
+  /** Backend categories (with real image URLs). Falls back to static list if not provided. */
+  categories?: CategoryItem[];
 }
 
 // ============================================================================
@@ -49,11 +58,25 @@ export function CategoryCards({
   title = "Shop by Category",
   subtitle = "Explore our curated collections",
   limit,
+  categories: backendCategories,
 }: CategoryCardsProps) {
-  // Get categories to display
-  const categories = limit
-    ? PRODUCT_CATEGORIES.slice(0, limit)
-    : PRODUCT_CATEGORIES;
+  // Merge backend categories (have real images) with static fallback
+  const baseList: CategoryItem[] =
+    backendCategories && backendCategories.length > 0
+      ? backendCategories.map((cat) => ({
+          id: cat.id,
+          name: cat.name,
+          slug: cat.slug,
+          image: cat.image || categoryImages[cat.slug] || "/placeholder-category.jpg",
+        }))
+      : PRODUCT_CATEGORIES.map((cat) => ({
+          id: cat.id,
+          name: cat.name,
+          slug: cat.slug,
+          image: categoryImages[cat.slug] || "/placeholder-category.jpg",
+        }));
+
+  const categories = limit ? baseList.slice(0, limit) : baseList;
 
   return (
     <section className="py-12 md:py-16 lg:py-20">
@@ -77,7 +100,7 @@ export function CategoryCards({
             >
               {/* Category Image */}
               <Image
-                src={categoryImages[category.slug] || "/placeholder-category.jpg"}
+                src={(category as CategoryItem).image || "/placeholder-category.jpg"}
                 alt={category.name}
                 fill
                 sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -115,8 +138,23 @@ export function CategoryCards({
  * FeaturedCategories - Larger grid with featured categories
  * First two items span full width
  */
-export function FeaturedCategories() {
-  const featured = PRODUCT_CATEGORIES.slice(0, 6);
+export function FeaturedCategories({ categories: backendCategories }: { categories?: CategoryItem[] }) {
+  const baseList: CategoryItem[] =
+    backendCategories && backendCategories.length > 0
+      ? backendCategories.map((cat) => ({
+          id: cat.id,
+          name: cat.name,
+          slug: cat.slug,
+          image: cat.image || categoryImages[cat.slug] || "/placeholder-category.jpg",
+        }))
+      : PRODUCT_CATEGORIES.map((cat) => ({
+          id: cat.id,
+          name: cat.name,
+          slug: cat.slug,
+          image: categoryImages[cat.slug] || "/placeholder-category.jpg",
+        }));
+
+  const featured = baseList.slice(0, 6);
 
   return (
     <section className="py-12 md:py-16 lg:py-20 bg-secondary/30">
@@ -143,7 +181,7 @@ export function FeaturedCategories() {
               }`}
             >
               <Image
-                src={categoryImages[category.slug] || "/placeholder-category.jpg"}
+                src={category.image || "/placeholder-category.jpg"}
                 alt={category.name}
                 fill
                 sizes={index === 0 ? "(max-width: 768px) 50vw, 50vw" : "(max-width: 768px) 50vw, 25vw"}
@@ -169,7 +207,7 @@ export function FeaturedCategories() {
               className="group relative aspect-square overflow-hidden rounded-lg bg-secondary"
             >
               <Image
-                src={categoryImages[category.slug] || "/placeholder-category.jpg"}
+                src={category.image || "/placeholder-category.jpg"}
                 alt={category.name}
                 fill
                 sizes="(max-width: 768px) 50vw, 25vw"
