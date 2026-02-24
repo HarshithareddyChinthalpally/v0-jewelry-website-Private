@@ -907,7 +907,7 @@ export default function CheckoutPage() {
                     </div>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Check className="h-4 w-4 text-green-600" />
-                      <span>Easy 7-day returns</span>
+                      <span>Insured & tracked shipping</span>
                     </div>
                   </div>
                 </CardContent>

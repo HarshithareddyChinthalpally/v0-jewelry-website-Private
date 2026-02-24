@@ -467,7 +467,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
               <div className="flex flex-col items-center gap-2 text-center">
                 <RotateCcw className="h-6 w-6 text-primary" />
                 <span className="text-xs text-muted-foreground">
-                  Easy Returns
+                  Secure Delivery
                 </span>
               </div>
               <div className="flex flex-col items-center gap-2 text-center">
@@ -516,12 +516,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                       orders above ₹999. Express delivery available at checkout.
                     </p>
                     <p>
-                      <strong>Returns:</strong> Easy 7-day returns. Item must be
-                      unused and in original packaging.
-                    </p>
-                    <p>
-                      <strong>Exchange:</strong> Free exchange within 15 days of
-                      delivery.
+                      <strong>Returns:</strong> Returns are accepted only if you have an unboxing video clearly showing the product was damaged before opening. Contact us within 48 hours of delivery with the video to raise a claim.
                     </p>
                   </div>
                 </AccordionContent>

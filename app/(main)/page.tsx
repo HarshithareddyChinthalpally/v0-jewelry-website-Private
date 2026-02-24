@@ -49,8 +49,8 @@ const features = [
   },
   {
     icon: RefreshCw,
-    title: "Easy Returns",
-    description: "7-day return policy",
+    title: "Secure Delivery",
+    description: "Insured & tracked shipping",
   },
 ];
 
