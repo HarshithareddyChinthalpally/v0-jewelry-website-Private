@@ -98,10 +98,59 @@ export default function HomePage() {
     ? featuredProducts.slice(0, 4)
     : newArrivals.slice(0, 4);
 
+  // Build hero slides from real product images — pick 3 distinct products
+  const heroPool = [...featuredProducts, ...newArrivals];
+  const heroImages = Array.from(
+    new Map(heroPool.map((p) => [p.id, p.images?.[0]])).values()
+  ).filter(Boolean) as string[];
+
+  const heroSlides = heroImages.length >= 1
+    ? [
+        {
+          id: 1,
+          title: "Featured Collection",
+          subtitle: "Timeless Elegance",
+          description: "Discover exquisite jewelry handcrafted for every occasion",
+          image: heroImages[0],
+          ctaText: "Shop Now",
+          ctaLink: "/products",
+          alignment: "left" as const,
+        },
+        ...(heroImages[1]
+          ? [
+              {
+                id: 2,
+                title: "New Arrivals",
+                subtitle: "Fresh Designs",
+                description: "Explore our latest collection of handcrafted jewelry pieces",
+                image: heroImages[1],
+                ctaText: "Explore Now",
+                ctaLink: "/products",
+                alignment: "center" as const,
+              },
+            ]
+          : []),
+        ...(heroImages[2]
+          ? [
+              {
+                id: 3,
+                title: "Our Collections",
+                subtitle: "Heritage Craftsmanship",
+                description: "Authentic South Indian jewelry with modern sensibilities",
+                image: heroImages[2],
+                ctaText: "View All",
+                ctaLink: "/products",
+                alignment: "right" as const,
+              },
+            ]
+          : []),
+      ]
+    : undefined; // undefined → HeroCarousel falls back to its defaultSlides
+
   return (
     <>
-      {/* Hero Carousel */}
-      <HeroCarousel />
+      {/* Hero Carousel — uses real product images once loaded */}
+      <HeroCarousel slides={heroSlides} />
 
       {/* Features Bar */}
       <section className="border-y border-border bg-secondary/30">
