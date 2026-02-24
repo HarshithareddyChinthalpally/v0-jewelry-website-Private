@@ -9,7 +9,7 @@ import React from "react"
  * Redirects non-admin users away from admin pages
  */
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import { Loader2 } from "lucide-react";
@@ -27,42 +27,35 @@ export function ProtectedRoute({
   requireAdmin = false,
   redirectTo = "/login",
 }: ProtectedRouteProps) {
-  const { user, isLoading, isAuthenticated, isAdmin } = useAuth();
+  const { isLoading, isAuthenticated, isAdmin } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const [isAuthorized, setIsAuthorized] = useState(false);
+
+  // Derive authorization synchronously — no extra render cycle or spinner flash
+  // when auth state is already known (e.g. navigating between pages).
+  const isAuthorized =
+    !isLoading && isAuthenticated && (!requireAdmin || isAdmin);
 
   useEffect(() => {
-    // Wait for auth state to load
     if (isLoading) return;
 
-    // Not authenticated - redirect to login
     if (!isAuthenticated) {
-      // Store intended destination for redirect after login
       const returnUrl = encodeURIComponent(pathname);
       router.replace(`${redirectTo}?returnUrl=${returnUrl}`);
       return;
     }
 
-    // Requires admin but user is not admin
     if (requireAdmin && !isAdmin) {
       router.replace("/");
-      return;
     }
-
-    // User is authorized
-    setIsAuthorized(true);
   }, [isLoading, isAuthenticated, isAdmin, requireAdmin, router, pathname, redirectTo]);
 
-  // Show loading spinner while checking auth
   if (isLoading || !isAuthorized) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">
-            {isLoading ? "Loading..." : "Checking authorization..."}
-          </p>
+          <p className="text-sm text-muted-foreground">Loading...</p>
         </div>
       </div>
     );

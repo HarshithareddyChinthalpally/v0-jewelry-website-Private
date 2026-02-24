@@ -406,6 +406,13 @@ function MobileMenu({ onClose, isAuthenticated, user, onLogout }: MobileMenuProp
               >
                 Wishlist
               </Link>
+              <Link
+                href="/account/addresses"
+                onClick={onClose}
+                className="block py-2 text-sm text-foreground hover:text-primary transition-colors"
+              >
+                Addresses
+              </Link>
               {user?.isAdmin && (
                 <Link
                   href="/admin"

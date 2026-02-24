@@ -41,6 +41,16 @@ export default function AuthPage() {
   const router = useRouter();
   const { toast } = useToast();
 
+  // Where to go after successful login
+  const getRedirectPath = () => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const returnUrl = params.get("returnUrl");
+      if (returnUrl) return decodeURIComponent(returnUrl);
+    }
+    return "/";
+  };
+
   /**
    * Reset form when switching between login/signup
    */
@@ -128,7 +138,10 @@ export default function AuthPage() {
       });
 
       if (result.requiresOtp) {
-        router.push(`/verify-otp?identifier=${encodeURIComponent(emailOrPhone)}`);
+        const returnParam = typeof window !== "undefined"
+          ? `&returnUrl=${new URLSearchParams(window.location.search).get("returnUrl") || ""}`
+          : "";
+        router.push(`/verify-otp?identifier=${encodeURIComponent(emailOrPhone)}${returnParam}`);
         toast({
           title: "OTP Sent",
           description: "Please check your email/phone for the verification code.",
@@ -138,7 +151,7 @@ export default function AuthPage() {
           title: "Welcome back!",
           description: "You have successfully logged in.",
         });
-        router.push("/");
+        router.push(getRedirectPath());
       }
     } catch (error) {
       toast({
@@ -172,13 +185,16 @@ export default function AuthPage() {
           title: "Verification Required",
           description: "Please enter the OTP sent to your email/phone.",
         });
-        router.push(`/verify-otp?identifier=${encodeURIComponent(result.identifier)}`);
+        const returnParam = typeof window !== "undefined"
+          ? `&returnUrl=${new URLSearchParams(window.location.search).get("returnUrl") || ""}`
+          : "";
+        router.push(`/verify-otp?identifier=${encodeURIComponent(result.identifier)}${returnParam}`);
       } else {
         toast({
           title: "Account Created!",
           description: "Welcome to VivoJewels. You are now logged in.",
         });
-        router.push("/");
+        router.push(getRedirectPath());
       }
     } catch (error) {
       toast({
