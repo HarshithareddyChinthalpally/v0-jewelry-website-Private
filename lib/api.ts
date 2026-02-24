@@ -688,6 +688,7 @@ export const api = {
       }
     },
   },
+  users: userApi,
 };
 
 // Export the axios instance for custom requests
