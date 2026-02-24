@@ -5,34 +5,35 @@
  * Displays user's saved/wishlist items
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Heart } from "lucide-react";
 import { ProductGrid } from "@/components/product/product-grid";
+import { useWishlist } from "@/context/wishlist-context";
 import { api } from "@/lib/api";
 import type { Product } from "@/lib/types";
 
 export default function WishlistPage() {
-  const [wishlist, setWishlist] = useState<Product[]>([]);
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const { wishlistIds } = useWishlist();
 
-  // Fetch wishlist
+  // Fetch full product data once on mount
   useEffect(() => {
-    const fetchWishlist = async () => {
-      try {
-        const data = await api.wishlist.getAll();
-        setWishlist(data);
-      } catch (error) {
-        console.error("Failed to fetch wishlist:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchWishlist();
+    api.wishlist
+      .getAll()
+      .then((data) => setAllProducts(data))
+      .catch((error) => console.error("Failed to fetch wishlist:", error))
+      .finally(() => setLoading(false));
   }, []);
+
+  // Filter by current wishlistIds so removing a heart instantly hides the card
+  const wishlist = useMemo(
+    () => allProducts.filter((p) => wishlistIds.has(p.id)),
+    [allProducts, wishlistIds]
+  );
 
   // Loading state
   if (loading) {

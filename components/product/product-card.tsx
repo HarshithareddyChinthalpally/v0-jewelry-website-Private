@@ -14,6 +14,7 @@ import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/context/cart-context";
 import { useAuth } from "@/context/auth-context";
+import { useWishlist } from "@/context/wishlist-context";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
 import { formatPrice, calculateDiscount } from "@/lib/helpers";
@@ -44,7 +45,6 @@ interface ProductCardProps {
  */
 export function ProductCard({ product, className = "", showQuickAdd = true }: ProductCardProps) {
   // State for interactions
-  const [isWishlisted, setIsWishlisted] = useState(false);
   const [wishlistLoading, setWishlistLoading] = useState(false);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -53,6 +53,9 @@ export function ProductCard({ product, className = "", showQuickAdd = true }: Pr
   const { addToCart } = useCart();
   const { user } = useAuth();
   const { toast } = useToast();
+  const { isWishlisted: checkIsWishlisted, addToWishlist: ctxAdd, removeFromWishlist: ctxRemove } = useWishlist();
+
+  const isWishlisted = checkIsWishlisted(product.id);
 
   // Calculate discount percentage
   const discountPercent = product.discountedPrice
@@ -79,20 +82,17 @@ export function ProductCard({ product, className = "", showQuickAdd = true }: Pr
     setWishlistLoading(true);
 
     const wasWishlisted = isWishlisted;
-    setIsWishlisted(!wasWishlisted); // optimistic update
-
     try {
       if (wasWishlisted) {
-        await api.users.removeFromWishlist(product.id);
+        await ctxRemove(product.id);
       } else {
-        await api.users.addToWishlist(product.id);
+        await ctxAdd(product.id);
       }
       toast({
         title: wasWishlisted ? "Removed from Wishlist" : "Added to Wishlist",
         description: product.name,
       });
     } catch {
-      setIsWishlisted(wasWishlisted); // revert on failure
       toast({ title: "Error", description: "Failed to update wishlist", variant: "destructive" });
     } finally {
       setWishlistLoading(false);

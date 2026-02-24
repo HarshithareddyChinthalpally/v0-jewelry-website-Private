@@ -11,6 +11,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { Toaster } from "@/components/ui/toaster";
 import { AuthProvider } from "@/context/auth-context";
 import { CartProvider } from "@/context/cart-context";
+import { WishlistProvider } from "@/context/wishlist-context";
 import { BRAND_NAME, BRAND_DESCRIPTION } from "@/lib/constants";
 import "./globals.css";
 
@@ -96,9 +97,12 @@ export default function RootLayout({
         <AuthProvider>
           {/* Cart provider for shopping cart state */}
           <CartProvider>
-            {children}
-            {/* Toast notifications component */}
-            <Toaster />
+            {/* Wishlist provider for heart-button state across all product cards */}
+            <WishlistProvider>
+              {children}
+              {/* Toast notifications component */}
+              <Toaster />
+            </WishlistProvider>
           </CartProvider>
         </AuthProvider>
         {/* Vercel Analytics for usage tracking */}
