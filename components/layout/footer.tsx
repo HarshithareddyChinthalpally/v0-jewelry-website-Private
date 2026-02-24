@@ -5,10 +5,9 @@
  */
 
 import Link from "next/link";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { BRAND_NAME, PRODUCT_CATEGORIES } from "@/lib/constants";
 import { Facebook, Instagram, Twitter, Youtube, Mail, Phone, MapPin } from "lucide-react";
+import { NewsletterForm } from "@/components/layout/newsletter-form";
 
 /**
  * Footer - Site-wide footer component
@@ -197,16 +196,7 @@ export function Footer() {
               <p className="text-xs text-muted-foreground mb-3">
                 Get updates on new arrivals and exclusive offers.
               </p>
-              <form className="flex gap-2">
-                <Input
-                  type="email"
-                  placeholder="Enter your email"
-                  className="flex-1 text-sm transition-all duration-300 focus:shadow-md"
-                />
-                <Button type="submit" size="sm" className="transition-all duration-300 hover:shadow-lg hover:-translate-y-0.5 active:scale-95">
-                  Subscribe
-                </Button>
-              </form>
+              <NewsletterForm />
             </div>
           </div>
         </div>
