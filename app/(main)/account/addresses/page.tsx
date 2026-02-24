@@ -122,7 +122,7 @@ export default function AddressesPage() {
       } else {
         // Create new address via API
         const response = await userApi.addAddress(formData);
-        const newAddress = response.data;
+        const newAddress = (response as any).data?.address ?? response.data;
         if (newAddress) {
           setAddresses((prev) => [...prev, newAddress]);
         }
