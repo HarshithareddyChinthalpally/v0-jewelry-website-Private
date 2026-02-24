@@ -555,6 +555,12 @@ export const adminApi = {
     const response = await apiClient.get(API_ENDPOINTS.admin.dashboard);
     return response.data;
   },
+
+  // Store Settings
+  getSettings: async (): Promise<ApiResponse<any>> => {
+    const response = await apiClient.get(API_ENDPOINTS.admin.settings);
+    return response.data;
+  },
 };
 
 // ============================================================================

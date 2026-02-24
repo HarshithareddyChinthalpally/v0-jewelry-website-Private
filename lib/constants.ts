@@ -119,6 +119,7 @@ export const API_ENDPOINTS = {
       update: (id: string) => `/admin/categories/${id}`,
       delete: (id: string) => `/admin/categories/${id}`,
     },
+    settings: "/admin/settings",
   },
 } as const;
 
