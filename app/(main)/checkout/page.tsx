@@ -44,6 +44,8 @@ import { ProtectedRoute } from "@/components/auth/protected-route";
 import { useToast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/helpers";
 import { INDIAN_STATES, BRAND_NAME } from "@/lib/constants";
+import { userApi } from "@/lib/api";
+import type { Address } from "@/lib/types";
 import {
   createOrder,
   verifyPaymentSignature,
@@ -115,6 +117,11 @@ export default function CheckoutPage() {
     zipCode: "",
   });
 
+  // Saved addresses state
+  const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
+  const [selectedSavedAddressId, setSelectedSavedAddressId] = useState<string | null>(null);
+  const [addressesLoading, setAddressesLoading] = useState(false);
+
   // Payment state
   const [paymentMethod, setPaymentMethod] = useState("upi");
   const [processing, setProcessing] = useState(false);
@@ -140,6 +147,35 @@ export default function CheckoutPage() {
     }
   }, [user]);
 
+  // Load saved addresses on mount
+  useEffect(() => {
+    if (!user) return;
+    setAddressesLoading(true);
+    userApi.getAddresses()
+      .then((res) => {
+        const addrs: Address[] = res?.data?.addresses ?? res?.data ?? [];
+        setSavedAddresses(addrs);
+        // Auto-select default address
+        const def = addrs.find((a) => a.isDefault) ?? addrs[0];
+        if (def) {
+          setSelectedSavedAddressId(def.id);
+          setAddress((prev) => ({
+            ...prev,
+            fullName: def.fullName || prev.fullName,
+            phone: def.phone || prev.phone,
+            email: def.email || prev.email,
+            houseFlat: def.houseFlat,
+            street: def.street,
+            city: def.city,
+            state: def.state,
+            zipCode: def.zipCode,
+          }));
+        }
+      })
+      .catch(() => {/* silent — user can still enter manually */})
+      .finally(() => setAddressesLoading(false));
+  }, [user]);
+
   // Redirect if cart is empty
   useEffect(() => {
     if (items.length === 0 && !orderId) {
@@ -147,8 +183,25 @@ export default function CheckoutPage() {
     }
   }, [items.length, orderId, router]);
 
+  // Apply a saved address to the form
+  const applySavedAddress = (addr: Address) => {
+    setSelectedSavedAddressId(addr.id);
+    setAddress((prev) => ({
+      ...prev,
+      fullName: addr.fullName,
+      phone: addr.phone,
+      email: addr.email || prev.email,
+      houseFlat: addr.houseFlat,
+      street: addr.street,
+      city: addr.city,
+      state: addr.state,
+      zipCode: addr.zipCode,
+    }));
+  };
+
   // Handle address form change
   const handleAddressChange = (field: string, value: string) => {
+    setSelectedSavedAddressId(null); // deselect saved address when editing manually
     setAddress((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -417,6 +470,61 @@ export default function CheckoutPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
+                    {/* Saved address picker */}
+                    {addressesLoading && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Loading saved addresses…
+                      </div>
+                    )}
+                    {!addressesLoading && savedAddresses.length > 0 && (
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Saved Addresses</Label>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {savedAddresses.map((addr) => (
+                            <button
+                              key={addr.id}
+                              type="button"
+                              onClick={() => applySavedAddress(addr)}
+                              className={`w-full rounded-lg border p-3 text-left text-sm transition-all duration-200 ${
+                                selectedSavedAddressId === addr.id
+                                  ? "border-primary bg-primary/5 ring-1 ring-primary"
+                                  : "border-border bg-background hover:border-primary/50 hover:bg-secondary/40"
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="font-medium text-foreground truncate">{addr.fullName}</p>
+                                  <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                                    {addr.houseFlat}, {addr.street ? `${addr.street}, ` : ""}{addr.city}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground truncate">
+                                    {addr.state} — {addr.zipCode}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-1">
+                                  {selectedSavedAddressId === addr.id && (
+                                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary">
+                                      <Check className="h-3 w-3 text-primary-foreground" />
+                                    </span>
+                                  )}
+                                  {addr.isDefault && (
+                                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                      Default
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Select an address above or edit the fields below to use a different one.
+                        </p>
+                        <Separator />
+                      </div>
+                    )}
+
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="space-y-2">
                         <Label htmlFor="fullName">Full Name *</Label>
